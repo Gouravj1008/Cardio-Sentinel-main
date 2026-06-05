@@ -1,0 +1,97 @@
+{
+  "dataset_path": "E:\\cardio-sentinel-main\\heart.csv",
+  "model_path": "E:\\cardio-sentinel-main\\backend\\cardio_model.pkl",
+  "feature_columns": [
+    "age",
+    "sex",
+    "cp",
+    "trestbps",
+    "chol",
+    "fbs",
+    "restecg",
+    "thalach",
+    "exang",
+    "oldpeak",
+    "slope",
+    "age_oldpeak",
+    "chol_age_ratio",
+    "bp_hr_ratio",
+    "high_risk_flag",
+    "bp_chol_interaction",
+    "max_hr_deficit"
+  ],
+  "categorical_features": [
+    "sex",
+    "cp",
+    "fbs",
+    "restecg",
+    "exang",
+    "slope",
+    "high_risk_flag"
+  ],
+  "target_column": "target",
+  "accuracy": 0.8967,
+  "f1_score": 0.9073,
+  "roc_auc": 0.9302,
+  "training_rows": 918,
+  "test_size": 0.2,
+  "model_type": "XGBoost",
+  "schema": "uci_heart_failure_prediction",
+  "preprocessing": "one_hot_categorical_plus_median_imputation",
+  "candidate_models": {
+    "LogisticRegression": {
+      "cv_accuracy": 0.8474,
+      "cv_f1": 0.8639,
+      "cv_roc_auc": 0.9195,
+      "test_accuracy": 0.875,
+      "test_f1": 0.8878,
+      "test_roc_auc": 0.928,
+      "selection_score": 0.8912
+    },
+    "SVC": {
+      "cv_accuracy": 0.8611,
+      "cv_f1": 0.8775,
+      "cv_roc_auc": 0.9165,
+      "test_accuracy": 0.8804,
+      "test_f1": 0.8942,
+      "test_roc_auc": 0.9417,
+      "selection_score": 0.8957
+    },
+    "RandomForest": {
+      "cv_accuracy": 0.8529,
+      "cv_f1": 0.8686,
+      "cv_roc_auc": 0.929,
+      "test_accuracy": 0.8587,
+      "test_f1": 0.8725,
+      "test_roc_auc": 0.9241,
+      "selection_score": 0.8987
+    },
+    "ExtraTrees": {
+      "cv_accuracy": 0.842,
+      "cv_f1": 0.8581,
+      "cv_roc_auc": 0.9192,
+      "test_accuracy": 0.875,
+      "test_f1": 0.8889,
+      "test_roc_auc": 0.9283,
+      "selection_score": 0.8885
+    },
+    "XGBoost": {
+      "cv_accuracy": 0.8611,
+      "cv_f1": 0.8768,
+      "cv_roc_auc": 0.931,
+      "test_accuracy": 0.8967,
+      "test_f1": 0.9073,
+      "test_roc_auc": 0.9302,
+      "selection_score": 0.9035
+    },
+    "LightGBM": {
+      "cv_accuracy": 0.857,
+      "cv_f1": 0.8703,
+      "cv_roc_auc": 0.9244,
+      "test_accuracy": 0.8641,
+      "test_f1": 0.8731,
+      "test_roc_auc": 0.925,
+      "selection_score": 0.8974
+    }
+  }
+}

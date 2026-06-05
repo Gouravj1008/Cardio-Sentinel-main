@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CardioSentinel Live Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap');
+        body { font-family: 'Outfit', sans-serif; background-color: #0f172a; color: #e2e8f0; overflow-x: hidden; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .pulse { animation: pulse-red 2s infinite; }
+        @keyframes pulse-red { 0% { transform: scale(1); text-shadow: 0 0 0 rgba(239, 68, 68, 0.7); } 70% { transform: scale(1.05); text-shadow: 0 0 10px rgba(239, 68, 68, 0); } 100% { transform: scale(1); text-shadow: 0 0 0 rgba(239, 68, 68, 0); } }
+        #heart-path { transition: all 0.3s ease; }
+    </style>
+</head>
+<body class="safe-area-bottom">
+    <div class="px-6 py-8 max-w-md mx-auto">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-10">
+            <div>
+                <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">CardioSentinel</h1>
+                <p class="text-xs text-slate-400">Live Telemetry Node</p>
+            </div>
+            <div id="status-indicator" class="flex items-center gap-2 px-3 py-1 bg-slate-800 rounded-full border border-slate-700">
+                <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Offline</span>
+            </div>
+        </div>
+
+        <!-- Metric Grid -->
+        <div class="grid grid-cols-2 gap-4 mb-8">
+            <div class="glass p-5 rounded-3xl relative overflow-hidden">
+                <div class="absolute -right-2 -top-2 opacity-10">
+                    <svg width="60" height="60" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </div>
+                <p class="text-xs text-slate-400 font-semibold mb-1">HEART RATE</p>
+                <div class="flex items-end gap-1">
+                    <span id="hr-val" class="text-4xl font-bold text-red-400">--</span>
+                    <span class="text-xs text-slate-500 mb-1">BPM</span>
+                </div>
+            </div>
+            <div class="glass p-5 rounded-3xl relative overflow-hidden">
+                <div class="absolute -right-2 -top-2 opacity-10">
+                    <svg width="60" height="60" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+                </div>
+                <p class="text-xs text-slate-400 font-semibold mb-1">SPO2</p>
+                <div class="flex items-end gap-1">
+                    <span id="spo2-val" class="text-4xl font-bold text-blue-400">--</span>
+                    <span class="text-xs text-slate-500 mb-1">%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Controller -->
+        <div class="glass p-8 rounded-[40px] mb-8 text-center">
+            <div class="mb-6">
+                <input type="text" id="patient-id" value="gaurav@gmail.com" 
+                    class="w-full bg-slate-900/50 border border-slate-700 rounded-2xl px-5 py-4 text-center text-blue-400 font-semibold focus:outline-none focus:border-blue-500 transition-all" 
+                    placeholder="Enter Patient ID">
+            </div>
+
+            <button id="sync-btn" class="w-full bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold py-5 rounded-3xl shadow-xl shadow-blue-900/40 transition-all active:scale-95 flex items-center justify-center gap-3">
+                <svg id="sync-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span id="btn-text">ACTIVATE LIVE SYNC</span>
+            </button>
+            <p class="mt-4 text-[10px] text-slate-500 uppercase tracking-[0.2em]">Hardware simulator active</p>
+        </div>
+
+        <!-- Log Area -->
+        <div class="bg-black/30 rounded-2xl p-4 font-mono text-[10px] h-32 overflow-y-auto" id="logs">
+            <div class="text-slate-500">> Device initialized...</div>
+            <div class="text-slate-500">> Ready for transmission...</div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://10.19.214.213:5000/api/wearable/sync';
+        let syncActive = false;
+        let syncInterval = null;
+
+        const btn = document.getElementById('sync-btn');
+        const btnText = document.getElementById('btn-text');
+        const logs = document.getElementById('logs');
+        const indicator = document.getElementById('status-indicator');
+        const hrVal = document.getElementById('hr-val');
+        const spo2Val = document.getElementById('spo2-val');
+
+        function addLog(msg, type = 'info') {
+            const div = document.createElement('div');
+            const colors = { info: 'text-slate-500', success: 'text-emerald-400', error: 'text-rose-400' };
+            div.className = colors[type];
+            div.textContent = `> ${msg}`;
+            logs.prepend(div);
+        }
+
+        async function pushData() {
+            const patientId = document.getElementById('patient-id').value;
+            const hr = 70 + Math.floor(Math.random() * 20);
+            const spo2 = 96 + Math.floor(Math.random() * 4);
+            
+            hrVal.textContent = hr;
+            spo2Val.textContent = spo2;
+
+            const payload = {
+                patientId: patientId,
+                metrics: {
+                    heartRate: hr,
+                    spo2: spo2,
+                    steps: 1200 + Math.floor(Math.random() * 100),
+                    stress: 20 + Math.floor(Math.random() * 10),
+                    aqi: 45,
+                    skinTemp: 36.6,
+                    bp: { systolic: 120, diastolic: 80 }
+                },
+                timestamp: new Date().toISOString()
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    addLog(`SYNC SUCCESS: HR ${hr} | SpO2 ${spo2}%`, 'success');
+                } else {
+                    addLog(`SYNC ERROR: ${response.status}`, 'error');
+                }
+            } catch (err) {
+                addLog(`CONN FAILED: ${err.message}`, 'error');
+            }
+        }
+
+        btn.onclick = () => {
+            if (syncActive) {
+                clearInterval(syncInterval);
+                btnText.textContent = 'ACTIVATE LIVE SYNC';
+                btn.classList.replace('from-rose-600', 'from-blue-600');
+                btn.classList.replace('to-rose-700', 'to-indigo-700');
+                indicator.innerHTML = '<div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div><span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Offline</span>';
+                addLog('Transmission stopped.');
+            } else {
+                syncInterval = setInterval(pushData, 5000);
+                btnText.textContent = 'STOP TRANSMISSION';
+                btn.classList.replace('from-blue-600', 'from-rose-600');
+                btn.classList.replace('to-indigo-700', 'to-rose-700');
+                indicator.innerHTML = '<div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div><span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Live</span>';
+                addLog('Live telemetry stream active.');
+                pushData();
+            }
+            syncActive = !syncActive;
+        };
+    </script>
+</body>
+</html>

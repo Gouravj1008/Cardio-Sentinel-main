@@ -1,0 +1,55 @@
+{
+  "name": "CardioSentinel Auto Sync",
+  "description": "Automatically sends Samsung Health data to CardioSentinel every 5 minutes",
+  "profiles": [
+    {
+      "name": "Health Sync Every 5 Min",
+      "trigger": "Time: Every 5 minutes",
+      "task": "Send Health Data"
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Send Health Data",
+      "actions": [
+        {
+          "action": "Health Connect Query",
+          "data_type": "HeartRate",
+          "variable": "%heart_rate"
+        },
+        {
+          "action": "Health Connect Query", 
+          "data_type": "OxygenSaturation",
+          "variable": "%spo2"
+        },
+        {
+          "action": "Health Connect Query",
+          "data_type": "Steps",
+          "variable": "%steps"
+        },
+        {
+          "action": "HTTP Request",
+          "method": "POST",
+          "url": "http://YOUR_SERVER_IP:5000/api/devices/ingest",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Device-Key": "YOUR_DEVICE_API_KEY"
+          },
+          "body": "{\"heartRate\": %heart_rate, \"oxygenLevel\": %spo2, \"steps\": %steps}"
+        },
+        {
+          "action": "Flash",
+          "message": "CardioSentinel synced: HR=%heart_rate"
+        }
+      ]
+    }
+  ],
+  "setup_instructions": [
+    "1. Install Tasker from Play Store",
+    "2. Install 'Health Connect' from Play Store",
+    "3. Open Samsung Health → Settings → Connected Services → Enable Health Connect",
+    "4. Open Tasker → Import this task",
+    "5. Replace YOUR_SERVER_IP with your actual server IP",
+    "6. Enable the profile - done!"
+  ]
+}

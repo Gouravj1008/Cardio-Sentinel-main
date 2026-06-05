@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "CardioSentinel Wearable",
+    "slug": "cardio-sentinel-wearable",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0f172a"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTabletMode": true,
+      "bundleIdentifier": "com.cardiosentinel.wearable",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "We need access to your health data",
+        "NSHealthUpdateUsageDescription": "We need to store your health data"
+      }
+    },
+    "android": {
+      "package": "com.cardiosentinel.wearable",
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.INTERNET"
+      ]
+    },
+    "extra": {
+      "apiUrl": "http://10.19.214.213:5000"
+    }
+  }
+}
