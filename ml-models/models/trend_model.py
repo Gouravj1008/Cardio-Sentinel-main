@@ -8,10 +8,21 @@ def detect_trends(records):
     systolic_bp = []
 
     for r in records:
-        if r.vitals.heartRate:
-            heart_rates.append(r.vitals.heartRate)
-        if r.vitals.systolic:
-            systolic_bp.append(r.vitals.systolic)
+        vitals = r.get("vitals", {}) if isinstance(r, dict) else getattr(r, "vitals", {})
+        heart_rate = (
+            vitals.get("heartRate")
+            if isinstance(vitals, dict)
+            else getattr(vitals, "heartRate", None)
+        )
+        systolic = (
+            vitals.get("systolic")
+            if isinstance(vitals, dict)
+            else getattr(vitals, "systolic", None)
+        )
+        if heart_rate is not None:
+            heart_rates.append(float(heart_rate))
+        if systolic is not None:
+            systolic_bp.append(float(systolic))
 
     trends = []
 

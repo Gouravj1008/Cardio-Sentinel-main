@@ -10,6 +10,7 @@ import AIAgentWidget from "../components/AIAgentWidget";
 import PatientMessagesInbox from "../components/PatientMessagesInbox";
 import { getFreshnessTone, getRiskTone, normalizeFutureDiseaseRisk } from "../utils/liveRisk";
 import { filterPrescriptions, exportToPDF, exportToCSV } from "../utils/exportPrescriptions";
+import { SOCKET_BASE_URL, resolveBackendUrl } from "../utils/runtimeConfig";
 
 const normalizeLinkedPatientSummary = (payload) => {
   if (!payload) return null;
@@ -158,7 +159,7 @@ export default function Dashboard() {
 
   // Handle Socket Connection for real-time telemetry
   useEffect(() => {
-    const socket = io("http://localhost:5000");
+    const socket = io(SOCKET_BASE_URL);
 
     socket.on('connect', () => {
       console.log('Connected to Neural Telemetry WebSocket');
@@ -1113,7 +1114,7 @@ export default function Dashboard() {
                                           <div className="mt-2 space-y-1">
                                             {msg.attachments.map((att, ai) => {
                                               const isImg = att.fileType?.startsWith('image/');
-                                              const fileUrl = att.fileUrl?.startsWith('/') ? `http://localhost:5000${att.fileUrl}` : att.fileUrl;
+                                              const fileUrl = resolveBackendUrl(att.fileUrl);
                                               return isImg ? (
                                                 <a key={ai} href={fileUrl} target="_blank" rel="noopener noreferrer" className="block">
                                                   <img src={fileUrl} alt={att.fileName} className="max-w-[220px] rounded-lg border border-slate-600 hover:border-purple-400 transition-colors" />

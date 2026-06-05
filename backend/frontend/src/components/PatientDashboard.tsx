@@ -4,6 +4,7 @@ import { io, Socket } from 'socket.io-client';
 import { Activity, AlertCircle, BarChart3, Clock, Home, Mic, Radio, Volume2, VolumeX } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './PatientDashboard.css';
+import { SOCKET_BASE_URL } from '../utils/runtimeConfig';
 
 interface ScreeningHistory {
   _id: string;
@@ -66,10 +67,7 @@ const PatientDashboard: React.FC = () => {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const remoteAudioRef = React.useRef<HTMLAudioElement>(null);
 
-  const socketBaseUrl = useMemo(() => {
-    const raw = 'http://localhost:5000/api';
-    return raw.includes('/api') ? raw.replace(/\/api\/?$/, '') : raw;
-  }, []);
+  const socketBaseUrl = useMemo(() => SOCKET_BASE_URL, []);
 
   const getRiskColor = (category: string) => {
     switch (category?.toUpperCase()) {

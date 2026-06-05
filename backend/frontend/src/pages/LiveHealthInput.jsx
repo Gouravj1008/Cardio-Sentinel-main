@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import api from "../api/api";
 import Navbar from "../components/Navbar";
+import { SOCKET_BASE_URL } from "../utils/runtimeConfig";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Heart, Activity, Zap, Wind, Thermometer, Droplets,
@@ -426,7 +427,7 @@ export default function LiveHealthInput() {
   useEffect(() => {
     if (!isLive) return;
 
-    const socket = io(import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://localhost:5000', {
+    const socket = io(SOCKET_BASE_URL, {
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,

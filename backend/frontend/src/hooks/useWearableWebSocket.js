@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import io from 'socket.io-client';
-
-const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000';
+import { SOCKET_BASE_URL } from '../utils/runtimeConfig';
 
 /**
  * Custom React Hook for real-time wearable WebSocket integration
@@ -28,7 +27,7 @@ export const useWearableWebSocket = (patientId, enabled = true) => {
     console.log('[useWearableWebSocket] Initializing socket connection...');
 
     // Create socket instance
-    const socketInstance = io(SOCKET_SERVER_URL, {
+    const socketInstance = io(SOCKET_BASE_URL, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,

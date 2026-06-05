@@ -142,7 +142,7 @@ exports.getLongitudinalAnalysis = async (req, res, next) => {
 
     // Call ML service for longitudinal analysis
     const aiResponse = await axios.post(
-      `${process.env.ML_SERVICE_URL}/api/longitudinal-analysis`,
+      `${process.env.ML_SERVICE_URL}/api/ml/longitudinal-analysis`,
       {
         patientId,
         records

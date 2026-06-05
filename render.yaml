@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: cardio-sentinel-ml
+    runtime: python
+    plan: free
+    rootDir: ml-models
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: MONGODB_URI
+        sync: false
+
+  - type: web
+    name: cardio-sentinel-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20.19.5
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRE
+        value: 30d
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_SIGNUP_SECRET
+        generateValue: true
+      - key: ML_SERVICE_URL
+        sync: false

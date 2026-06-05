@@ -9,6 +9,7 @@ import { BarChart, Bar, LineChart, Line, CartesianGrid, Legend, ResponsiveContai
 import { getFreshnessTone, getRiskTone, normalizeFutureDiseaseRisk, normalizeWearableSnapshot } from "../utils/liveRisk";
 import { filterPrescriptions, exportToPDF, exportToCSV } from "../utils/exportPrescriptions";
 import { Download, Search, Calendar, Mic, Phone, MessageCircle, FileText, Shield, HeartPulse, Clock, Stethoscope, TrendingUp, AlertTriangle, Activity, Upload, ChevronDown, ChevronUp, Image as ImageIcon, X, Paperclip, Send, Volume2, User as UserIcon } from "lucide-react";
+import { SOCKET_BASE_URL, resolveBackendUrl } from "../utils/runtimeConfig";
 
 const formatMetricPercent = (value) => (
   typeof value === "number" && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—"
@@ -88,10 +89,7 @@ export default function PatientPortal({ children }) {
   const [isVirtualSyncRunning, setIsVirtualSyncRunning] = useState(false);
   const virtualSyncTimer = useRef(null);
 
-  const socketBaseUrl = useMemo(() => {
-    const raw = String(import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api");
-    return raw.includes("/api") ? raw.replace(/\/api\/?$/, "") : raw;
-  }, []);
+  const socketBaseUrl = useMemo(() => SOCKET_BASE_URL, []);
 
   const trendBars = useMemo(() => {
     if (!riskTrend.length) return [];
@@ -1308,7 +1306,7 @@ export default function PatientPortal({ children }) {
                                               <div className="mt-2 space-y-1">
                                                 {msg.attachments.map((att, ai) => {
                                                   const isImg = att.fileType?.startsWith('image/');
-                                                  const attUrl = att.fileUrl?.startsWith('/') ? `http://localhost:5000${att.fileUrl}` : att.fileUrl;
+                                                  const attUrl = resolveBackendUrl(att.fileUrl);
                                                   return isImg ? (
                                                     <a key={ai} href={attUrl} target="_blank" rel="noopener noreferrer" className="block">
                                                       <img src={attUrl} alt={att.fileName} className="max-w-[200px] rounded-lg border border-slate-600 hover:border-cyan-400 transition-colors" />

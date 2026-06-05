@@ -11,6 +11,7 @@ import MedicationSimulator from '../components/DigitalTwin/MedicationSimulator';
 import RiskPrediction from '../components/DigitalTwin/RiskPrediction';
 import ScenarioComparison from '../components/DigitalTwin/ScenarioComparison';
 import ClinicalRecommendations from '../components/DigitalTwin/ClinicalRecommendations';
+import { SOCKET_BASE_URL } from '../utils/runtimeConfig';
 
 export default function DigitalTwinDashboard() {
   const { patientId } = useParams();
@@ -94,7 +95,7 @@ export default function DigitalTwinDashboard() {
 
   useEffect(() => {
     if (!patientId) return;
-    const socket = io('http://localhost:5000');
+    const socket = io(SOCKET_BASE_URL);
     socket.on('connect', () => {
       socket.emit('subscribe:patient', patientId);
     });

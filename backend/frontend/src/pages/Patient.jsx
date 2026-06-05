@@ -8,6 +8,7 @@ import AIAgentWidget from "../components/AIAgentWidget";
 import { Activity, AlertTriangle, ArrowLeft, HeartPulse, User as UserIcon, ShieldCheck, ActivitySquare, RefreshCw } from "lucide-react";
 import { AreaChart, Area, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getFreshnessTone, getRiskTone, normalizeFutureDiseaseRisk, normalizeWearableSnapshot } from "../utils/liveRisk";
+import { SOCKET_BASE_URL } from "../utils/runtimeConfig";
 
 export default function Patient() {
   const { id: patientId } = useParams();
@@ -201,8 +202,7 @@ export default function Patient() {
     fetchHistory();
     fetchFuturePrediction();
 
-    const socketUrl =
-      import.meta.env.VITE_API_BASE_URL?.replace("/api", "") || "http://localhost:5000";
+    const socketUrl = SOCKET_BASE_URL;
 
     socket = io(socketUrl, {
       reconnection: true,

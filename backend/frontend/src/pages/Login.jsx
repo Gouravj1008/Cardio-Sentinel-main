@@ -61,7 +61,7 @@ export default function Login() {
         /network error|failed to fetch|econn|timeout|xhr|fetch/i.test(errMsg);
 
       if (looksLikeNetwork) {
-        setError("Backend server is not reachable. Start backend on http://localhost:5000.");
+        setError("Backend server is not reachable. Check the configured API URL.");
       } else if (errMsg) {
         setError(errMsg);
       } else {

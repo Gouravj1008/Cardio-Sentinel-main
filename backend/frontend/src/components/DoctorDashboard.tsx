@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import { AlertTriangle, Mic, Radio, Send, TrendingUp, UserPlus, Users } from 'lucide-react';
 import './DoctorDashboard.css';
+import { SOCKET_BASE_URL } from '../utils/runtimeConfig';
 
 interface VoiceRiskAssessment {
   riskScore?: number;
@@ -96,10 +97,7 @@ const DoctorDashboard: React.FC = () => {
 
   const selectedPatientIsObjectId = useMemo(() => /^[a-fA-F0-9]{24}$/.test(String(selectedPatientId || '')), [selectedPatientId]);
 
-  const socketBaseUrl = useMemo(() => {
-    const raw = 'http://localhost:5000/api';
-    return raw.includes('/api') ? raw.replace(/\/api\/?$/, '') : raw;
-  }, []);
+  const socketBaseUrl = useMemo(() => SOCKET_BASE_URL, []);
 
   useEffect(() => {
     try {
