@@ -9,15 +9,17 @@ const formatDate = (date) => {
 
 // Helper function to get Cardio Sentinel logo as base64
 const getCardioSentinelLogo = () => {
-  // Simple SVG logo as base64
-  const logoSvg = `<svg viewBox="0 0 200 80" xmlns="http://www.w3.org/2000/svg">
-    <!-- Heart icon -->
-    <circle cx="25" cy="35" r="20" fill="none" stroke="#00f2d4" stroke-width="2"/>
-    <path d="M 20 25 Q 15 15 8 15 Q 3 15 3 20 Q 3 28 20 40 Q 37 28 37 20 Q 37 15 32 15 Q 25 15 20 25" fill="#00f2d4"/>
-    
-    <!-- Text -->
-    <text x="55" y="50" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#00f2d4">Cardio Sentinel</text>
-    <text x="55" y="65" font-family="Arial, sans-serif" font-size="10" fill="#0f172a" opacity="0.8">AI Healthcare</text>
+  const logoSvg = `<svg viewBox="0 0 310 82" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g" x1="5" y1="70" x2="90" y2="5" gradientUnits="userSpaceOnUse"><stop stop-color="#08163f"/><stop offset=".5" stop-color="#159bd7"/><stop offset="1" stop-color="#08d5bd"/></linearGradient></defs>
+    <g transform="translate(2 3) scale(.65)">
+      <g fill="url(#g)"><rect x="2" y="47" width="5" height="5"/><rect x="10" y="57" width="4" height="4"/><rect x="13" y="39" width="7" height="7"/><rect x="21" y="51" width="6" height="6"/></g>
+      <path d="M30 43C24 26 34 12 50 12c10 0 18 5 24 14 6-9 14-14 24-14 17 0 27 14 21 31M31 69c10 17 25 29 43 38 17-9 32-21 43-38" fill="none" stroke="url(#g)" stroke-width="8" stroke-linecap="round"/>
+      <path d="M24 59h31l5-15 7 34 8-51 9 42 7-18 7 8h25" fill="none" stroke="url(#g)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="91" y="43" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#08163f">Cardio<tspan fill="#159bd7">Sentinel</tspan></text>
+    <rect x="264" y="20" width="32" height="28" rx="7" fill="#08c8c0"/>
+    <text x="271" y="41" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="white">AI</text>
+    <text x="94" y="61" font-family="Arial, sans-serif" font-size="7" font-weight="700" letter-spacing="3" fill="#42526f">PREDICT. PREVENT. PROTECT.</text>
   </svg>`;
   
   return 'data:image/svg+xml;base64,' + btoa(logoSvg);
@@ -41,7 +43,7 @@ export const exportToPDF = (prescriptions, patientName, doctorName = null, fileN
     
     // Add logo
     const logoUrl = getCardioSentinelLogo();
-    pdf.addImage(logoUrl, 'SVG', pageWidth - 45, margin, 35, 14);
+    pdf.addImage(logoUrl, 'SVG', pageWidth - 72, margin, 62, 16);
     
     yPosition += 20;
     

@@ -43,8 +43,13 @@ async function ensureSubscription(userId) {
   const planId = PLANS[user.subscription?.plan] ? user.subscription.plan : 'free';
   const plan = PLANS[planId];
   const now = new Date();
+  const tokenState = user.subscription?.analysisTokens;
   const resetAt = user.subscription?.analysisTokens?.resetAt;
-  const requiresReset = !resetAt || new Date(resetAt) <= now;
+  const requiresReset =
+    !tokenState ||
+    !Number.isFinite(Number(tokenState.remaining)) ||
+    !resetAt ||
+    new Date(resetAt) <= now;
 
   if (!user.subscription) user.subscription = {};
   user.subscription.plan = planId;

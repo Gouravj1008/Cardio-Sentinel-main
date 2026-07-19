@@ -10,6 +10,7 @@ import { getFreshnessTone, getRiskTone, normalizeFutureDiseaseRisk, normalizeWea
 import { filterPrescriptions, exportToPDF, exportToCSV } from "../utils/exportPrescriptions";
 import { Download, Search, Calendar, Mic, Phone, MessageCircle, FileText, Shield, HeartPulse, Clock, Stethoscope, TrendingUp, AlertTriangle, Activity, Upload, ChevronDown, ChevronUp, Image as ImageIcon, X, Paperclip, Send, Volume2, User as UserIcon } from "lucide-react";
 import { SOCKET_BASE_URL, resolveBackendUrl } from "../utils/runtimeConfig";
+import BrandLogo from "../components/BrandLogo";
 
 const formatMetricPercent = (value) => (
   typeof value === "number" && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—"
@@ -596,9 +597,7 @@ export default function PatientPortal({ children }) {
         {/* Premium Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
           <div>
-            <h2 className="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-cyan-300 to-blue-400 mb-1">
-              CardioSentinel Dashboard
-            </h2>
+            <BrandLogo tone="dark" className="mb-2" />
             <p className="text-slate-400 text-sm flex items-center gap-2">
               {isHome ? (loading ? "Loading your setup..." : "Real-time cardiac health monitoring") : "Manage your patient data"}
               <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${wearableConnected ? 'text-emerald-300 border-emerald-400/40 bg-emerald-400/10' : 'text-slate-400 border-slate-600 bg-slate-800/50'}`}>

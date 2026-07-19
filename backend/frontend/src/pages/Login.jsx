@@ -3,6 +3,8 @@ import api from "../api/api";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { getGoogleClientId, loadGoogleIdentity } from "../utils/googleIdentity";
+import AuthShell from "../components/AuthShell";
+import BrandLogo from "../components/BrandLogo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -144,25 +146,13 @@ export default function Login() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-brand-primary flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-      <div className="absolute top-0 -left-20 w-[40rem] h-[40rem] bg-brand-accent/10 rounded-full blur-[120px] animate-pulse-slow" />
-      <div
-        className="absolute bottom-0 -right-20 w-[40rem] h-[40rem] bg-emerald-500/10 rounded-full blur-[120px] animate-pulse-slow"
-        style={{ animationDelay: "2s" }}
-      />
-      <div className="neural-grid absolute inset-0 opacity-[0.1] pointer-events-none" />
-
+    <AuthShell>
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         className="mb-4 z-10 flex items-center gap-2"
       >
-        <div className="w-10 h-10 rounded-xl glass-dark border border-brand-accent/50 flex items-center justify-center shadow-[0_0_15px_rgba(0,242,212,0.3)]">
-          <svg className="w-5 h-5 text-brand-accent animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-          </svg>
-        </div>
-        <h1 className="text-xl font-black text-white tracking-tight italic uppercase">CardioSentinel</h1>
+        <BrandLogo tone="dark" compact />
       </motion.div>
 
       <motion.div
@@ -251,7 +241,8 @@ export default function Login() {
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-4 bg-brand-danger/20 border border-brand-danger/30 text-brand-danger px-4 py-3 rounded-xl text-sm"
+                role="alert"
+                className="mt-4 bg-red-950/80 border border-red-500/60 text-red-100 px-4 py-3 rounded-xl text-sm leading-relaxed"
               >
                 {error}
               </motion.div>
@@ -285,6 +276,6 @@ export default function Login() {
           </motion.div>
         </div>
       </motion.div>
-    </div>
+    </AuthShell>
   );
 }

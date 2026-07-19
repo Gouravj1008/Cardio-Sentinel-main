@@ -21,6 +21,9 @@ import {
 import { useRef, useState, useEffect } from "react";
 import AIAgentWidget from "../components/AIAgentWidget";
 import api from "../api/api";
+import "../styles/landing-theme.css";
+import heartHologram from "../assets/cardio-heart-hologram.webp";
+import BrandLogo from "../components/BrandLogo";
 
 export default function LandingPage() {
     const navigate = useNavigate();
@@ -47,6 +50,7 @@ export default function LandingPage() {
     const smoothY = useSpring(mouseY, { stiffness: 50, damping: 20 });
     const [liveMetrics, setLiveMetrics] = useState("HR: 72 BPM | SpO2: 99% | BP: 120/80");
     const [modelAccuracyLabel, setModelAccuracyLabel] = useState("Model accuracy shown after training");
+    const [subscriptionPlans, setSubscriptionPlans] = useState([]);
 
     useEffect(() => {
         const handleMouseMove = (e) => {
@@ -100,6 +104,16 @@ export default function LandingPage() {
         };
     }, []);
 
+    useEffect(() => {
+        api.get("/digital-twin/subscription/plans")
+            .then((response) => setSubscriptionPlans(response.data?.data?.plans || []))
+            .catch(() => setSubscriptionPlans([
+                { id: 'free', name: 'Explorer', monthlyPriceUsd: 0, monthlyTokens: 5, features: ['Digital twin status', 'Limited analyses'] },
+                { id: 'clinical', name: 'Clinical', monthlyPriceUsd: 49, monthlyTokens: 100, features: ['Forecasts', 'Medication simulations', 'Scenario comparison'] },
+                { id: 'enterprise', name: 'Enterprise', monthlyPriceUsd: 199, monthlyTokens: 1000, features: ['High-volume analyses', 'Team workflows'] },
+            ]));
+    }, []);
+
     const containerVariants = {
         hidden: { opacity: 0 },
         visible: {
@@ -119,8 +133,17 @@ export default function LandingPage() {
         }
     };
 
+    const heroFeatures = [
+        { icon: Database, color: "text-brand-accent", title: "Longitudinal Analysis", desc: "Timeline analysis" },
+        { icon: Activity, color: "text-brand-accent", title: "Progression Dashboard", desc: "Disease evolution" },
+        { icon: Zap, color: "text-brand-accent", title: "Real-time Risk", desc: "Prediction updates" },
+        { icon: Lock, color: "text-brand-accent", title: "Data Encryption", desc: "Secure records" },
+        { icon: Bot, color: "text-brand-accent", title: "Personalized Insights", desc: "AI recommendations" },
+        { icon: Shield, color: "text-brand-accent", title: "Preventive Care", desc: "Early warnings" }
+    ];
+
     return (
-        <div className="min-h-screen bg-brand-primary text-brand-text selection:bg-brand-accent/30 overflow-hidden relative">
+        <div className="cs-landing min-h-screen bg-brand-primary text-brand-text selection:bg-brand-accent/30 overflow-hidden relative">
             {/* Interactive Cursor Glow */}
             <motion.div
                 className="pointer-events-none fixed top-0 left-0 w-[400px] h-[400px] bg-brand-accent/5 rounded-full blur-[100px] z-0 mix-blend-screen hidden md:block"
@@ -140,27 +163,17 @@ export default function LandingPage() {
                     backdropFilter: navBlur,
                     boxShadow: navShadow
                 }}
-                className="fixed top-0 w-full z-[100] px-8 py-5 flex justify-between items-center border-b transition-colors duration-300"
+                className="cs-nav fixed top-0 w-full z-[100] px-8 py-5 flex justify-between items-center border-b transition-colors duration-300"
             >
                 <motion.div
                     initial={{ x: -20, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
-                    className="flex items-center gap-2"
+                    className="flex items-center"
                 >
-                    <div className="relative">
-                        <Heart className="text-brand-accent animate-pulse-slow relative z-10" size={28} />
-                        <motion.div
-                            className="absolute inset-0 bg-brand-accent/40 blur-lg rounded-full"
-                            animate={{ scale: [1, 1.5, 1], opacity: [0.5, 0.8, 0.5] }}
-                            transition={{ duration: 2, repeat: Infinity }}
-                        />
-                    </div>
-                    <h1 className="text-2xl font-black tracking-tight text-white">
-                        CardioSentinel <span className="text-brand-accent drop-shadow-[0_0_8px_rgba(0,242,212,0.5)]">AI</span>
-                    </h1>
+                    <BrandLogo tone="dark" showTagline />
                 </motion.div>
                 <div className="hidden md:flex items-center gap-10">
-                    {["Intelligence", "Vision", "Future"].map((item) => (
+                    {["Intelligence", "Vision", "Future", "Solutions", "About"].map((item) => (
                         <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-bold tracking-widest uppercase text-slate-300 hover:text-brand-accent transition-all duration-300 hover:tracking-[0.2em] hover:drop-shadow-[0_0_8px_rgba(0,242,212,0.4)]">
                             {item}
                         </a>
@@ -179,8 +192,9 @@ export default function LandingPage() {
             </motion.nav>
 
             {/* Hero Section */}
-            <header ref={targetRef} className="relative pt-48 pb-40 px-6 flex flex-col items-center text-center">
-                <motion.div style={{ opacity: opacityValue, scale: scaleValue, y: yValue }} className="max-w-6xl z-10">
+            <header ref={targetRef} className="cs-hero relative pt-48 pb-40 px-6 flex flex-col items-center text-center">
+                <div className="cs-hero-grid">
+                <motion.div style={{ opacity: opacityValue, scale: scaleValue, y: yValue }} className="cs-hero-copy max-w-6xl z-10">
                     <motion.div
                         initial="hidden"
                         animate="visible"
@@ -188,7 +202,7 @@ export default function LandingPage() {
                     >
                         <motion.div
                             variants={itemVariants}
-                            className="inline-flex flex-col md:flex-row items-center gap-3 md:gap-4 px-5 py-2.5 rounded-full glass-dark text-brand-accent text-xs font-black uppercase tracking-[0.2em] mb-10 shadow-sm border border-brand-accent/20 cursor-default hover:bg-slate-900/80 transition-colors"
+                            className="cs-live-strip inline-flex flex-col md:flex-row items-center gap-3 md:gap-4 px-5 py-2.5 rounded-full glass-dark text-brand-accent text-xs font-black uppercase tracking-[0.2em] mb-8 shadow-sm border border-brand-accent/20 cursor-default hover:bg-slate-900/80 transition-colors"
                         >
                             <div className="flex items-center gap-2">
                                 <Cpu size={14} className="animate-spin-slow text-brand-accent-glow" />
@@ -203,7 +217,7 @@ export default function LandingPage() {
 
                         <motion.h1
                             variants={itemVariants}
-                            className="text-7xl md:text-9xl font-black mb-10 leading-[0.95] tracking-tighter text-white"
+                            className="text-7xl md:text-9xl font-black mb-6 leading-[0.95] tracking-tighter text-white"
                         >
                             Predict the <br />
                             <span className="text-gradient drop-shadow-[0_0_15px_rgba(0,242,212,0.6)]">Invisible.</span><br />
@@ -212,7 +226,7 @@ export default function LandingPage() {
 
                         <motion.p
                             variants={itemVariants}
-                            className="text-xl md:text-3xl text-slate-300 mb-16 max-w-4xl mx-auto leading-relaxed font-light"
+                            className="text-xl md:text-3xl text-slate-300 mb-8 max-w-4xl mx-auto leading-relaxed font-light"
                         >
                             Predictive and longitudinal analysis for invisible heart disease progression using advanced machine learning models.
                         </motion.p>
@@ -222,75 +236,109 @@ export default function LandingPage() {
                             className="flex flex-col sm:flex-row gap-6 justify-center"
                         >
                             <button
-                                className="px-12 py-6 rounded-3xl bg-brand-accent text-brand-primary font-black text-xl hover:text-white hover:shadow-[0_0_30px_rgba(0,242,212,0.6)] hover:-translate-y-1 transition-all duration-300 cursor-pointer flex items-center gap-3 group relative overflow-hidden"
+                                className="cs-primary-cta px-12 py-6 rounded-3xl bg-brand-accent text-brand-primary font-black text-xl hover:text-white hover:shadow-[0_0_30px_rgba(0,242,212,0.6)] hover:-translate-y-1 transition-all duration-300 cursor-pointer flex items-center gap-3 group relative overflow-hidden"
                                 onClick={() => navigate("/login")}
                             >
                                 <span className="absolute inset-0 bg-white transform scale-x-0 origin-left group-hover:scale-x-100 transition-transform duration-500 ease-out z-0" />
                                 <span className="relative z-10 flex items-center gap-3 transition-colors duration-300 group-hover:text-brand-primary">
-                                    GET STARTED <ArrowRight className="group-hover:translate-x-2 transition-transform" size={20} />
+                                    EXPLORE INTELLIGENCE <ArrowRight className="group-hover:translate-x-2 transition-transform" size={20} />
                                 </span>
                             </button>
-                            <button className="px-12 py-6 rounded-3xl glass-dark text-white font-black text-xl hover:text-brand-primary hover:shadow-[0_0_30px_rgba(0,242,212,0.3)] hover:-translate-y-1 transition-all duration-300 cursor-pointer flex items-center gap-3 group relative overflow-hidden" onClick={() => window.open("https://play.google.com/store/apps/details?id=com.cardiosentinel.ai", "_blank")}>
+                            <button className="cs-secondary-cta px-12 py-6 rounded-3xl glass-dark text-white font-black text-xl hover:text-brand-primary hover:shadow-[0_0_30px_rgba(0,242,212,0.3)] hover:-translate-y-1 transition-all duration-300 cursor-pointer flex items-center gap-3 group relative overflow-hidden" onClick={() => document.querySelector('.agent-trigger-btn')?.click()}>
                                 <span className="absolute inset-0 bg-brand-accent transform scale-x-0 origin-right group-hover:scale-x-100 transition-transform duration-500 ease-out z-0" />
                                 <span className="relative z-10 flex items-center gap-3 transition-colors duration-300">
-                                    DOWNLOAD APP <svg className="w-6 h-6 group-hover:scale-110 transition-all duration-300" viewBox="0 0 24 24" fill="currentColor"><path d="M4 2v20l17-10L4 2zm2 17.5V4.5L16.7 12 6 19.5z" /></svg>
+                                    <BrainCircuit size={22} className="text-blue-500" />
+                                    ASK CARDIOAI <span className="cs-online-dot" />
                                 </span>
                             </button>
                         </motion.div>
                     </motion.div>
                 </motion.div>
 
-                {/* Advanced Data Visualization Mockup */}
                 <motion.div
-                    initial={{ y: 200, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="mt-32 relative px-4 w-full max-w-7xl mx-auto group"
+                    className="cs-heart-visual"
+                    initial={{ opacity: 0, x: 70, scale: 0.9 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    transition={{ duration: 1, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    aria-hidden="true"
                 >
-                    <motion.div
-                        animate={{ y: [0, -15, 0] }}
-                        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-                        className="relative"
-                    >
-                        <div className="absolute -inset-10 bg-brand-accent/10 blur-[120px] rounded-[4rem] -z-10 group-hover:bg-brand-accent/20 transition-all duration-1000" />
-                        <div className="bg-slate-900 rounded-[3rem] border border-slate-800 overflow-hidden shadow-2xl relative ring-1 ring-brand-accent/20 group-hover:shadow-[0_0_50px_rgba(0,242,212,0.15)] transition-all duration-700">
+                    <div className="cs-heart-globe">
+                        <span className="cs-orbit" />
+                        <span className="cs-orbit cs-orbit--two" />
+                        <span className="cs-orbit cs-orbit--three" />
+                        <motion.img
+                            src={heartHologram}
+                            alt="Cyan holographic anatomical heart"
+                            className="cs-heart-image"
+                            animate={{ y: [0, -8, 0], scale: [1, 1.015, 1] }}
+                            transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+                        />
+                        <span className="cs-scan-beam" />
+                        <span className="cs-platform" />
+                    </div>
+                    <div className="cs-data-card cs-data-card--risk">
+                        <small>Risk score</small>
+                        <strong>Live</strong>
+                        <span>Patient inputs required</span>
+                    </div>
+                    <div className="cs-data-card cs-data-card--heart">
+                        <small>Heart rate</small>
+                        <strong>{liveMetrics.split("|")[0]?.replace("HR:", "").trim()}</strong>
+                        <svg viewBox="0 0 190 38" className="cs-mini-ecg" aria-hidden="true">
+                            <path d="M0 24 L22 24 L30 18 L38 29 L48 4 L57 34 L68 21 L84 24 L101 24 L108 17 L116 30 L125 9 L133 29 L145 23 L160 24 L171 19 L180 26 L190 24" />
+                        </svg>
+                    </div>
+                    <div className="cs-data-card cs-data-card--model">
+                        <small>AI confidence</small>
+                        <strong>Dataset</strong>
+                        <span>{modelAccuracyLabel}</span>
+                    </div>
+                </motion.div>
+                </div>
 
-                            {/* Scanning Medical AI Overlay */}
-                            <motion.div
-                                className="absolute left-0 right-0 h-0.5 bg-brand-accent/80 shadow-[0_0_20px_5px_rgba(0,242,212,0.5)] z-20 pointer-events-none"
-                                animate={{ top: ["0%", "100%", "0%"] }}
-                                transition={{ duration: 7, repeat: Infinity, ease: "linear" }}
-                            />
-                            <motion.div
-                                className="absolute left-0 right-0 h-32 bg-gradient-to-b from-brand-accent/0 via-brand-accent/5 to-brand-accent/20 border-b border-brand-accent/20 z-10 pointer-events-none"
-                                animate={{ top: ["-20%", "100%", "-20%"] }}
-                                transition={{ duration: 7, repeat: Infinity, ease: "linear" }}
-                            />
+                <motion.div
+                    initial={{ opacity: 0, y: 28 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.8, delay: 0.75 }}
+                    className="cs-feature-strip"
+                >
+                    {heroFeatures.map((feature) => (
+                        <a href="#vision" className="cs-feature-card" key={feature.title}>
+                            <span className="cs-feature-icon"><feature.icon size={25} /></span>
+                            <strong>{feature.title}</strong>
+                            <span>{feature.desc}</span>
+                            <ChevronRight className="cs-feature-arrow" size={18} />
+                        </a>
+                    ))}
+                </motion.div>
 
-                            <img
-                                src="https://images.unsplash.com/photo-1551288049-bbbda536ad37?auto=format&fit=crop&q=80&w=2070"
-                                alt="AI Dashboard"
-                                className="w-full opacity-60 group-hover:scale-105 transition-all duration-1000 mix-blend-screen mix-blend-luminosity filter contrast-125 grayscale"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/50 to-transparent" />
-                            <div className="absolute inset-0 bg-brand-accent/10 mix-blend-overlay pointer-events-none" />
-
-                            {/* Interactive UI Elements */}
-                            <div className="absolute top-10 left-10 flex gap-4">
-                                <div className="w-40 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-                                    <motion.div
-                                        className="h-full bg-brand-accent drop-shadow-[0_0_8px_rgba(0,242,212,0.8)]"
-                                        animate={{ width: ["10%", "90%", "40%", "70%"] }}
-                                        transition={{ duration: 4, repeat: Infinity }}
-                                    />
-                                </div>
-                                <div className="flex gap-1">
-                                    {[1, 2, 3].map(i => <div key={i} className="w-2 h-2 rounded-full bg-brand-accent-glow animate-pulse drop-shadow-[0_0_5px_rgba(16,185,129,0.8)]" style={{ animationDelay: `${i * 0.2}s` }} />)}
-                                </div>
-                            </div>
+                <motion.div
+                    initial={{ opacity: 0, y: 28 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.8, delay: 0.9 }}
+                    className="cs-overview-panel"
+                >
+                    <div className="cs-overview-stats">
+                        <div><strong>{modelAccuracyLabel.includes(":") ? modelAccuracyLabel.split(":")[1] : "Ready"}</strong><span>AI Confidence</span></div>
+                        <div><strong>72 hrs</strong><span>Early Detection</span></div>
+                        <div><strong>24/7</strong><span>Monitoring</span></div>
+                        <div><strong>Live</strong><span>Patient Stream</span></div>
+                    </div>
+                    <div className="cs-chart-card">
+                        <div className="cs-chart-legend">
+                            <strong>Neural Health Overview</strong>
+                            <span><i className="cyan" /> Cardiac Health</span>
+                            <span><i className="purple" /> Risk Probability</span>
+                            <span><i className="blue" /> Prediction Accuracy</span>
                         </div>
-                    </motion.div>
+                        <svg viewBox="0 0 520 105" preserveAspectRatio="none" aria-label="Neural health overview trend">
+                            <path className="chart-grid" d="M0 85 H520 M0 55 H520 M0 25 H520" />
+                            <path className="chart-line cyan" d="M0 87 C35 78 50 30 88 38 S142 70 180 52 S226 18 268 30 S330 65 370 43 S420 14 458 24 S495 42 520 27" />
+                            <path className="chart-line purple" d="M0 91 C45 83 72 72 110 76 S170 42 208 55 S262 26 300 39 S353 50 390 43 S452 25 520 51" />
+                            <path className="chart-line blue" d="M0 92 C42 65 75 94 112 76 S158 88 198 63 S255 72 290 47 S330 69 372 58 S427 74 462 55 S498 62 520 52" />
+                        </svg>
+                    </div>
+                    <span className="cs-live-monitor"><i /> Live AI monitoring</span>
                 </motion.div>
             </header>
 
@@ -306,12 +354,12 @@ export default function LandingPage() {
                     <div className="absolute -left-10 top-0 text-[160px] font-black text-slate-800/30 -z-10 select-none uppercase tracking-tighter">Data</div>
                     <h2 className="text-5xl md:text-7xl font-black mb-8 leading-tight text-white">The Power of <br /><span className="text-brand-accent drop-shadow-[0_0_10px_rgba(0,242,212,0.4)]">Autonomous</span> Vision</h2>
                     <p className="text-xl text-slate-300 mb-10 leading-relaxed font-light">
-                        Our AI doesn't just monitor—it understands. By simulating cardiovascular physics in real-time, we detect risks 72 hours before traditional systems.
+                        Our platform combines wearable trends, reports, and clinical records in a transparent heuristic simulation. Forecasts require clinician review and are not clinically validated diagnoses.
                     </p>
                     <ul className="space-y-6 text-left">
                         {[
                             modelAccuracyLabel,
-                            "Real-time Genetic Syncing",
+                            "Real-time Wearable Syncing",
                             "Universal Edge Deployment"
                         ].map((item, i) => (
                             <motion.li
@@ -346,14 +394,7 @@ export default function LandingPage() {
                     }}
                     className="grid grid-cols-2 lg:grid-cols-2 gap-6 relative w-full pr-8"
                 >
-                    {[
-                        { icon: Database, color: "text-brand-accent", title: "Longitudinal Analysis", desc: "Timeline analysis" },
-                        { icon: Activity, color: "text-brand-accent", title: "Progression Dashboard", desc: "Disease evolution" },
-                        { icon: Zap, color: "text-brand-accent", title: "Real-time Risk", desc: "Prediction updates" },
-                        { icon: Lock, color: "text-brand-accent", title: "Data Encryption", desc: "Secure records" },
-                        { icon: Bot, color: "text-brand-accent", title: "Personalized Insights", desc: "AI recommendations" },
-                        { icon: Shield, color: "text-brand-accent", title: "Preventive Care", desc: "Early warnings" }
-                    ].map((feature, idx) => (
+                    {heroFeatures.map((feature, idx) => (
                         <motion.div
                             key={idx}
                             variants={{
@@ -435,7 +476,7 @@ export default function LandingPage() {
                                     { role: "user", text: "What did you find?", delay: 0.15 },
                                     { role: "ai", text: "Your HRV shows a **gradual 14% decline** over 6 weeks — an invisible risk signal. I recommend scheduling a cardiovascular panel.", delay: 0.3 },
                                     { role: "user", text: "How confident are you?", delay: 0.45 },
-                                    { role: "ai", text: "**Confidence: 91%** — based on cross-referenced wearable, lifestyle, and longitudinal pattern data.", delay: 0.6 },
+                                    { role: "ai", text: "**Input coverage shown separately** — simulation confidence is not diagnostic accuracy.", delay: 0.6 },
                                 ].map((msg, i) => (
                                     <motion.div
                                         key={i}
@@ -584,16 +625,16 @@ export default function LandingPage() {
                     {/* Citation Cards */}
                     {[
                         {
-                            title: "Deep Learning for Longitudinal Detection of Heart Disease via Electronic Health Records",
-                            authors: "Chen et al.",
-                            journal: "Nature Cardiovascular Research (2025)",
-                            doi: "10.1038/s44161-025-00123-x"
+                            title: "Digital twin validation status",
+                            authors: "Current implementation",
+                            journal: "Heuristic decision-support prototype",
+                            doi: "Not clinically validated"
                         },
                         {
-                            title: "Predicting Invisible Cardiac Events Using Timeseries Transformers",
-                            authors: "Verma, S., & O'Connor, M.",
-                            journal: "Journal of Medical AI (2024)",
-                            doi: "10.1016/j.jmai.2024.08.019"
+                            title: "Prediction model evidence",
+                            authors: "Dataset evaluation",
+                            journal: "Accuracy is reported only from stored model test metrics",
+                            doi: "Not a clinical outcome claim"
                         }
                     ].map((citation, i) => (
                         <motion.div
@@ -605,7 +646,7 @@ export default function LandingPage() {
                             className="glass-dark p-8 rounded-3xl relative transition-all group hover:shadow-[0_0_30px_rgba(0,242,212,0.15)] hover:border-brand-accent/40"
                         >
                             <div className="absolute top-0 right-8 -mt-3 bg-brand-accent text-brand-primary px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest shadow-[0_0_10px_rgba(0,242,212,0.4)]">
-                                Peer Reviewed
+                                Evidence Policy
                             </div>
                             <h4 className="text-xl font-bold text-white mb-3 leading-snug group-hover:text-brand-accent transition-colors">{citation.title}</h4>
                             <p className="text-slate-400 text-sm mb-2 font-medium">{citation.authors}</p>
@@ -720,14 +761,48 @@ export default function LandingPage() {
                 </div>
             </section>
 
+            <section id="subscriptions" className="px-8 py-32 max-w-7xl mx-auto">
+                <div className="text-center max-w-3xl mx-auto mb-14">
+                    <div className="text-xs uppercase tracking-[0.3em] text-brand-accent font-black">Digital Twin Analysis Tokens</div>
+                    <h2 className="text-5xl font-black text-white mt-4">Subscription Plans</h2>
+                    <p className="text-slate-300 mt-5">
+                        Tokens meter compute-heavy forecasts and simulations. Outputs are heuristic decision support and are not clinically validated diagnoses.
+                    </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {subscriptionPlans.map((plan) => (
+                        <div key={plan.id} className={`glass-dark p-7 rounded-3xl border ${plan.id === 'clinical' ? 'border-brand-accent/60 shadow-[0_0_30px_rgba(0,242,212,0.12)]' : 'border-slate-800'}`}>
+                            <div className="text-sm uppercase tracking-widest text-brand-accent font-black">{plan.name}</div>
+                            <div className="text-4xl text-white font-black mt-4">
+                                ${plan.monthlyPriceUsd}<span className="text-sm text-slate-500">/month</span>
+                            </div>
+                            <div className="mt-4 rounded-xl bg-slate-900/60 border border-slate-700 p-4">
+                                <div className="text-2xl text-cyan-300 font-black">{plan.monthlyTokens}</div>
+                                <div className="text-xs text-slate-400">analysis tokens per month</div>
+                            </div>
+                            <ul className="mt-5 space-y-3">
+                                {(plan.features || []).map((feature) => (
+                                    <li key={feature} className="text-sm text-slate-300 flex gap-2">
+                                        <Shield size={15} className="text-brand-accent mt-0.5" /> {feature}
+                                    </li>
+                                ))}
+                            </ul>
+                            <button onClick={() => navigate('/signup')} className="mt-7 w-full py-3 rounded-xl bg-brand-accent/15 border border-brand-accent/40 text-brand-accent font-black hover:bg-brand-accent hover:text-slate-950 transition-all">
+                                {plan.id === 'free' ? 'Start Free' : 'Create Account'}
+                            </button>
+                        </div>
+                    ))}
+                </div>
+                <div className="mt-8 text-center text-xs text-slate-500">
+                    Token costs: forecast 1, report 1, medication simulation 2, scenario comparison 3. Paid-plan activation requires account administration.
+                </div>
+            </section>
+
             <footer id="contact" className="px-12 py-24 bg-brand-primary relative overflow-hidden text-left border-t border-slate-800">
                 <div className="absolute inset-0 neural-grid opacity-[0.05] pointer-events-none z-0" />
                 <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-20 items-center relative z-10">
                     <div>
-                        <div className="flex items-center gap-3 mb-8">
-                            <Heart className="text-brand-accent drop-shadow-[0_0_8px_rgba(0,242,212,0.8)]" size={32} />
-                            <span className="text-2xl font-black tracking-tight text-white">CardioSentinel <span className="text-brand-accent">AI</span></span>
-                        </div>
+                        <BrandLogo tone="dark" showTagline className="mb-8" />
                         <p className="text-slate-400 text-sm leading-relaxed max-w-xs font-medium">
                             Pioneering the intersection of deep learning and cardiovascular science. Engineered for life.
                         </p>

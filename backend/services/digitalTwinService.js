@@ -759,7 +759,7 @@ class CardiacDigitalTwin {
       optimalDosing: {
         optimalDosageMg: medicationData.dosage,
         optimalTiming: optimalDoseTime,
-        confidence: 0.88,
+        confidence: this._coverageConfidence(),
       },
       expectedOutcome: {
         heartRateReduction: this._calculateAverageOutcome(results, 'hr_reduction'),

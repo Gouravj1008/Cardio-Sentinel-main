@@ -5,7 +5,6 @@ const { protect } = require('../middleware/auth');
 const WearableData = require('../models/WearableData');
 const Baseline = require('../models/Baseline');
 const Alert = require('../models/Alert');
-const { io } = require('../server');
 
 /**
  * POST /api/wearable/sync
@@ -14,6 +13,7 @@ const { io } = require('../server');
  */
 router.post('/sync', protect, async (req, res) => {
   try {
+    const io = req.app.io;
     const { patientId, metrics, timestamp, source } = req.body;
 
     if (!patientId || !metrics) {
@@ -50,7 +50,7 @@ router.post('/sync', protect, async (req, res) => {
     }
 
     // Check for anomalies
-    await checkAnomalies(patientId, metrics);
+    await checkAnomalies(patientId, metrics, io);
 
     res.json({
       success: true,
@@ -241,7 +241,7 @@ router.get('/health', (req, res) => {
 
 // ============ HELPER FUNCTIONS ============
 
-async function checkAnomalies(patientId, metrics) {
+async function checkAnomalies(patientId, metrics, io) {
   try {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 

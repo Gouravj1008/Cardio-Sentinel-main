@@ -178,7 +178,7 @@ export default function TwinVisualization({ patientId, metrics }) {
             <div className="bg-slate-900/60 p-5 rounded-xl border border-cyan-500/30 backdrop-blur-md">
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-semibold tracking-wide text-slate-400">EJECTION FRACTION</p>
-                <p className="text-2xl font-bold text-cyan-400 text-shadow-glow">{metrics?.ejectionFraction || '40'}%</p>
+                <p className="text-2xl font-bold text-cyan-400 text-shadow-glow">{metrics?.ejectionFraction ?? 'N/A'}%</p>
               </div>
               <div className="h-4 bg-slate-800 rounded-full overflow-hidden shadow-inner">
                 <div
@@ -186,7 +186,7 @@ export default function TwinVisualization({ patientId, metrics }) {
                       metrics?.ejectionFraction > 40 ? 'bg-yellow-500' :
                         'bg-red-500'
                     }`}
-                  style={{ width: `${metrics?.ejectionFraction || 40}%` }}
+                  style={{ width: `${metrics?.ejectionFraction || 0}%` }}
                 />
               </div>
               <p className="text-xs font-semibold tracking-wide text-slate-500 mt-3 uppercase">
@@ -216,17 +216,17 @@ export default function TwinVisualization({ patientId, metrics }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-700/50 backdrop-blur-md">
             <p className="text-sm font-semibold tracking-wide text-slate-400 mb-2">CARDIAC OUTPUT</p>
-            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">{(metrics?.heartRate * 70 / 1000).toFixed(2)}</p>
+            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">{metrics?.cardiacOutput ?? 'N/A'}</p>
             <p className="text-xs tracking-widest text-cyan-500/50 uppercase mt-1">L/min</p>
           </div>
           <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-700/50 backdrop-blur-md">
             <p className="text-sm font-semibold tracking-wide text-slate-400 mb-2">STROKE VOLUME</p>
-            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">70</p>
+            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">N/A</p>
             <p className="text-xs tracking-widest text-cyan-500/50 uppercase mt-1">mL</p>
           </div>
           <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-700/50 backdrop-blur-md">
             <p className="text-sm font-semibold tracking-wide text-slate-400 mb-2">SYSTEMIC RESISTANCE</p>
-            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">1.2</p>
+            <p className="text-3xl font-bold text-cyan-400 text-shadow-glow">N/A</p>
             <p className="text-xs tracking-widest text-cyan-500/50 uppercase mt-1">Wood Units</p>
           </div>
         </div>

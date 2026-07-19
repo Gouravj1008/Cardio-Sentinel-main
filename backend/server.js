@@ -12,10 +12,25 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/database');
 const errorHandler = require('./middleware/errorHandler');
-const { connectRedis, getRedisClient } = require('./redis');
+const { connectRedis } = require('./redis');
 
 const app = express();
 const server = http.createServer(app);
+const serviceStatus = {
+  mongodb: 'starting',
+  redis: 'starting'
+};
+
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(
+      `Port ${process.env.PORT || 5000} is already in use. The backend may already be running; check /health before starting another instance.`
+    );
+  } else {
+    console.error(`HTTP server error: ${error.message}`);
+  }
+  process.exitCode = 1;
+});
 
 // Setup Socket.IO
 const io = new Server(server, {
@@ -263,6 +278,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     success: true,
     message: 'Cardio Sentinel API is running',
+    services: serviceStatus,
     timestamp: new Date().toISOString(),
   });
 });
@@ -274,11 +290,13 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   const dbConn = await connectDB();
+  serviceStatus.mongodb = dbConn ? 'connected' : 'offline';
   if (!dbConn) {
-    console.warn('⚠️  MongoDB is not connected. Running in offline/development mode. Some features may be limited.');
+    console.warn('MongoDB is not connected. Database-backed features are unavailable.');
   }
 
   const redisClient = await connectRedis();
+  serviceStatus.redis = redisClient ? 'connected' : 'offline';
   if (redisClient) {
     try {
       await redisClient.set('health', 'cardio-ai');
@@ -292,7 +310,7 @@ const startServer = async () => {
   }
 
   server.listen(PORT, () => {
-    console.log(`Server & WebSocket running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+    console.log(`Server & WebSocket running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
 
     // Initialize live polling only when MongoDB is available.
     if (dbConn) {
@@ -305,9 +323,9 @@ const startServer = async () => {
         pollingService.startPolling(id, 5000); // Poll every 5 seconds
       });
 
-      console.log('✓ Live data polling service initialized');
+      console.log('Live data polling service initialized');
     } else {
-      console.log('⚠ Live data polling service skipped (MongoDB offline mode)');
+      console.log('Live data polling service skipped (MongoDB offline mode)');
     }
     
     // Setup periodic model status broadcasts

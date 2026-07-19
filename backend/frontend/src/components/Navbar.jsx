@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import BrandLogo from "./BrandLogo";
 
 export default function Navbar() {
     const navigate = useNavigate();
@@ -14,12 +15,13 @@ export default function Navbar() {
 
     return (
         <nav className="sticky top-0 z-50 glass px-6 py-4 flex justify-between items-center">
-            <h2
-                className="text-xl font-bold text-gradient cursor-pointer"
+            <button
+                type="button"
+                className="cursor-pointer"
                 onClick={() => navigate("/dashboard")}
             >
-                CardioSentinel AI
-            </h2>
+                <BrandLogo tone="dark" compact />
+            </button>
             <div className="flex items-center gap-3">
                 {patientId && (
                     <>

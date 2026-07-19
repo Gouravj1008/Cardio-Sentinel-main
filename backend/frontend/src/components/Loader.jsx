@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import BrandLogo, { BrandMark } from "./BrandLogo";
 
 export default function Loader() {
     return (
@@ -15,9 +16,7 @@ export default function Loader() {
                 <div className="w-24 h-24 relative flex items-center justify-center">
                     <div className="absolute inset-0 bg-brand-accent/20 rounded-full animate-ping" style={{ animationDuration: '2s' }} />
                     <div className="absolute inset-2 bg-brand-accent/40 rounded-full animate-pulse z-0" />
-                    <svg className="w-12 h-12 text-brand-accent relative z-10 animate-pulse-slow" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                    </svg>
+                    <BrandMark className="relative z-10 !w-16 animate-pulse-slow" />
                 </div>
 
                 <motion.div
@@ -26,12 +25,7 @@ export default function Loader() {
                     transition={{ delay: 0.5 }}
                     className="mt-8 text-center"
                 >
-                    <h2 className="text-xl font-black text-white uppercase tracking-widest italic ai-glow-text mb-2 flex items-center justify-center gap-2">
-                        <svg className="w-5 h-5 text-brand-accent animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
-                        </svg>
-                        CardioSentinel AI
-                    </h2>
+                    <BrandLogo tone="dark" compact className="mb-3" />
                     <div className="flex gap-1 justify-center items-center">
                         <span className="text-xs text-brand-accent uppercase tracking-widest font-bold">Initializing Neural Core</span>
                         <motion.span

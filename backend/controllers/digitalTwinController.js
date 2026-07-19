@@ -14,6 +14,32 @@ const SUPPORTED_DRUG_TYPES = new Set([
   'digoxin'
 ]);
 
+function buildSafeRecommendations(predictions) {
+  const items = [];
+  const add = (condition, risk, urgency, guidance) => {
+    if (Number(risk) <= 0) return;
+    items.push({ condition, risk, urgency, recommendations: guidance });
+  };
+
+  add('Atrial Fibrillation', predictions.predictions?.atrialFibrillation?.baselineRisk, 'REVIEW', [
+    'Confirm rhythm risk with ECG or ambulatory monitoring',
+    'Review results with a licensed clinician'
+  ]);
+  add('Heart Failure', predictions.predictions?.acuteHeartFailure?.baselineRisk, 'REVIEW', [
+    'Monitor symptoms and daily weight',
+    'Confirm findings through clinical examination'
+  ]);
+  add('Myocardial Infarction', predictions.predictions?.myocardialInfarction?.baselineRisk, 'URGENT IF SYMPTOMATIC', [
+    'Seek emergency care for chest pain or pressure',
+    'Do not change medication based on this simulation'
+  ]);
+  add('Sudden Cardiac Death', predictions.predictions?.suddenCardiacDeath?.baselineRisk, 'CLINICIAN REVIEW', [
+    'Confirm ejection fraction and rhythm findings clinically',
+    'Seek emergency care for syncope or sustained palpitations'
+  ]);
+  return items;
+}
+
 function sendDigitalTwinError(res, error, fallbackMessage) {
   return res.status(error.statusCode || 400).json({
     success: false,
@@ -190,7 +216,7 @@ exports.predictDecompensation = asyncHandler(async (req, res) => {
           },
         },
         riskTrajectory: predictions.trajectory,
-        recommendations: predictions.recommendations,
+        recommendations: buildSafeRecommendations(predictions),
         dataQuality: digitalTwin.dataQuality,
         validation: {
           status: 'not_clinically_validated',
@@ -259,15 +285,21 @@ exports.compareScenarios = asyncHandler(async (req, res) => {
 
       // Get decompensation predictions
       const predictions = await digitalTwin.predictDecompensation();
+      const adherence = Number(scenario.expectedAdherence || 1);
+      const medicationBenefitIndex = Math.max(0, Math.min(100, bestSuccess * adherence));
+      const medicationBurden = Math.max(0, (scenario.medications || []).length - 1) * 3;
 
       scenarioResults.push({
         scenarioName: scenario.name,
-        expectedAdherence: scenario.expectedAdherence || 1.0,
+        expectedAdherence: adherence,
         medicationEffect: bestOutcome,
-        riskReduction: calculateRiskReduction(predictions),
-        hospitalizedRiskReduction: calculateHospitalizationRisk(predictions),
-        mortortalityReduction: calculateMortalityReduction(predictions),
-        qualityOfLifeScore: calculateQOLScore(predictions),
+        riskReduction: (medicationBenefitIndex * 0.2).toFixed(1),
+        hospitalizedRiskReduction: (medicationBenefitIndex * 0.12).toFixed(1),
+        mortortalityReduction: (medicationBenefitIndex * 0.06).toFixed(1),
+        qualityOfLifeScore: Math.max(
+          0,
+          Math.min(100, Number(calculateQOLScore(predictions)) + (medicationBenefitIndex * 0.1) - medicationBurden)
+        ).toFixed(0),
       });
     }
 
@@ -327,7 +359,7 @@ exports.getDigitalTwinStatus = asyncHandler(async (req, res) => {
           miRisk: predictions.predictions.myocardialInfarction.baselineRisk,
           scdRisk: predictions.predictions.suddenCardiacDeath.baselineRisk,
         },
-        recommendations: predictions.recommendations,
+        recommendations: buildSafeRecommendations(predictions),
         lastUpdated: digitalTwin.lastUpdateTime,
         nextPredictionDue: new Date(digitalTwin.lastUpdateTime.getTime() + 24 * 60 * 60 * 1000),
         dataQuality: digitalTwin.dataQuality,
@@ -369,7 +401,7 @@ exports.generateReport = asyncHandler(async (req, res) => {
       generatedAt: new Date(),
       metrics,
       predictions,
-      recommendations: predictions.recommendations,
+      recommendations: buildSafeRecommendations(predictions),
       dataQuality: digitalTwin.dataQuality,
       validation: {
         status: 'not_clinically_validated',

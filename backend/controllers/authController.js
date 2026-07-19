@@ -153,8 +153,9 @@ exports.login = async (req, res, next) => {
     if (mongooseConnection.readyState !== 1) {
       return res.status(503).json({
         success: false,
-        message: 'Database unavailable. System running in offline mode. Please try again later.',
-        mode: 'offline'
+        message: 'MongoDB is offline. Add this computer network to MongoDB Atlas Network Access, then restart the backend.',
+        mode: 'offline',
+        code: 'DATABASE_OFFLINE'
       });
     }
 

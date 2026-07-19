@@ -3,7 +3,6 @@ const router = express.Router();
 const WearableData = require('../models/WearableData');
 const HealthRecord = require('../models/HealthRecord');
 const { protect } = require('../middleware/auth');
-const { io } = require('../server');
 
 /**
  * POST /api/mobile/wearable/upload
@@ -11,6 +10,7 @@ const { io } = require('../server');
  */
 router.post('/wearable/upload/:patientId', protect, async (req, res) => {
   try {
+    const io = req.app.io;
     const { patientId } = req.params;
     const {
       timestamp,
@@ -112,6 +112,7 @@ router.post('/wearable/upload/:patientId', protect, async (req, res) => {
  */
 router.post('/wearable/sync-batch/:patientId', protect, async (req, res) => {
   try {
+    const io = req.app.io;
     const { patientId } = req.params;
     const { dataPoints } = req.body;
 
@@ -328,6 +329,7 @@ router.get('/health-status/:patientId', async (req, res) => {
  */
 router.post('/health-alert', protect, async (req, res) => {
   try {
+    const io = req.app.io;
     const {
       patientId,
       alertType,

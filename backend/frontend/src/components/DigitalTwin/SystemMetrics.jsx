@@ -1,162 +1,108 @@
-import React, { useState, useEffect } from 'react';
-import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Bar } from 'recharts';
+import React, { useEffect, useState } from 'react';
+import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../api/api';
-import LoadingState from '../LoadingState';
 
-export default function SystemMetrics({ metrics, riskScores }) {
+export default function SystemMetrics({ patientId, metrics, riskScores }) {
   const [chartData, setChartData] = useState([]);
-  const [timeRange, setTimeRange] = useState(24); // hours
 
   useEffect(() => {
-    // Generate synthetic historical data for visualization
-    if (metrics) {
-      const data = Array.from({ length: 24 }, (_, i) => {
-        const hour = i;
-        const variance = (Math.random() - 0.5) * 10;
-        return {
-          time: `${hour}h`,
-          heartRate: metrics.heartRate + variance,
-          systolicBP: metrics.systolic + variance,
-          diastolicBP: metrics.diastolic - variance,
-          oxygenLevel: metrics.oxygenLevel + (Math.random() - 0.5) * 2,
-          stressScore: Math.random() * 100,
-        };
-      });
-      setChartData(data);
-    }
-  }, [metrics]);
+    const loadHistory = async () => {
+      try {
+        const response = await api.get(`/wearable/history/${patientId}?hours=24&limit=96`);
+        const rows = Array.isArray(response.data?.data) ? response.data.data : [];
+        setChartData(rows.slice().reverse().map((row) => ({
+          time: new Date(row.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          heartRate: row.heartRate ?? null,
+          oxygenLevel: row.oxygenSaturation ?? null,
+          stressScore: row.stressScore ?? null,
+        })));
+      } catch {
+        setChartData([]);
+      }
+    };
+    if (patientId) loadHistory();
+  }, [patientId]);
+
+  const cards = [
+    ['Heart Rate', metrics?.heartRate != null ? `${metrics.heartRate} bpm` : 'Unavailable'],
+    ['Blood Pressure', metrics?.systolic != null ? `${metrics.systolic}/${metrics.diastolic} mmHg` : 'Unavailable'],
+    ['SpO2', metrics?.oxygenLevel != null ? `${metrics.oxygenLevel}%` : 'Unavailable'],
+    ['Ejection Fraction', metrics?.ejectionFraction != null ? `${metrics.ejectionFraction}%` : 'Estimated'],
+    ['Model Type', 'Heuristic'],
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Model Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-        {[
-          { name: 'Electrical', icon: '⚡', metric: 'QT Interval', value: '410ms', status: '✓' },
-          { name: 'Hemodynamic', icon: '💧', metric: 'Cardiac Output', value: '5.2 L/min', status: '✓' },
-          { name: 'Mechanical', icon: '💪', metric: 'Ejection Fraction', value: `${metrics?.ejectionFraction || '40'}%`, status: '✓' },
-          { name: 'Autonomic', icon: '🧠', metric: 'HRV (SDNN)', value: '48ms', status: '✓' },
-          { name: 'Integration', icon: '🔄', metric: 'Overall Health', value: 'Stable', status: '✓' },
-        ].map((model, idx) => (
-          <div key={idx} className="glass-dark card-hover p-5 border border-cyan-500/30 rounded-2xl">
-            <div className="text-3xl mb-3 animate-pulse">{model.icon}</div>
-            <p className="text-sm font-bold tracking-wider text-slate-400 uppercase">{model.name}</p>
-            <p className="text-xs text-slate-500 mt-1 uppercase">{model.metric}</p>
-            <p className="text-xl font-bold text-cyan-400 text-shadow-glow mt-3">{model.value}</p>
+        {cards.map(([label, value]) => (
+          <div key={label} className="glass-dark p-5 border border-cyan-500/30 rounded-2xl">
+            <p className="text-xs font-bold text-slate-400 uppercase">{label}</p>
+            <p className="text-xl font-bold text-cyan-300 mt-3">{value}</p>
           </div>
         ))}
       </div>
 
-      {/* Heart Rate Trend */}
-      <div className="glass-dark card-hover p-6 rounded-2xl">
-        <h3 className="text-xl font-bold text-gradient ai-glow-text mb-6">Heart Rate Trend (24h)</h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <AreaChart data={chartData}>
-            <defs>
-              <linearGradient id="colorHR" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.8} />
-                <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-            <XAxis dataKey="time" stroke="#94a3b8" />
-            <YAxis stroke="#94a3b8" />
-            <Tooltip
-              contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #06b6d4', borderRadius: '8px' }}
-              labelStyle={{ color: '#06b6d4' }}
-            />
-            <Area type="monotone" dataKey="heartRate" stroke="#06b6d4" fillOpacity={1} fill="url(#colorHR)" />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Blood Pressure Tracking */}
-      <div className="glass-dark card-hover p-6 rounded-2xl">
-        <h3 className="text-xl font-bold text-gradient ai-glow-text mb-6">Blood Pressure (Systolic/Diastolic)</h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <ComposedChart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-            <XAxis dataKey="time" stroke="#94a3b8" />
-            <YAxis stroke="#94a3b8" />
-            <Tooltip
-              contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #06b6d4', borderRadius: '8px' }}
-              labelStyle={{ color: '#06b6d4' }}
-            />
-            <Legend />
-            <Line type="monotone" dataKey="systolicBP" stroke="#ef4444" strokeWidth={2} />
-            <Line type="monotone" dataKey="diastolicBP" stroke="#06b6d4" strokeWidth={2} />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Oxygen & Stress Levels */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="glass-dark card-hover p-6 rounded-2xl">
-          <h3 className="text-xl font-bold text-gradient ai-glow-text mb-6">Oxygen Level Trend</h3>
-          <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-              <XAxis dataKey="time" stroke="#94a3b8" />
-              <YAxis stroke="#94a3b8" />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #06b6d4', borderRadius: '8px' }}
-                labelStyle={{ color: '#06b6d4' }}
-              />
-              <Line type="monotone" dataKey="oxygenLevel" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="glass-dark card-hover p-6 rounded-2xl">
-          <h3 className="text-xl font-bold text-gradient ai-glow-text mb-6">Stress Score Variation</h3>
-          <ResponsiveContainer width="100%" height={250}>
+      {chartData.length === 0 ? (
+        <div className="glass-dark p-8 rounded-2xl text-slate-400">No measured wearable history is available for this period.</div>
+      ) : (
+        <>
+          <Chart title="Measured Heart Rate (24h)">
             <AreaChart data={chartData}>
-              <defs>
-                <linearGradient id="colorStress" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.8} />
-                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-                </linearGradient>
-              </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
               <XAxis dataKey="time" stroke="#94a3b8" />
               <YAxis stroke="#94a3b8" />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #06b6d4', borderRadius: '8px' }}
-                labelStyle={{ color: '#06b6d4' }}
-              />
-              <Area type="monotone" dataKey="stressScore" stroke="#f59e0b" fillOpacity={1} fill="url(#colorStress)" />
+              <Tooltip contentStyle={{ backgroundColor: '#0f172a' }} />
+              <Area dataKey="heartRate" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.15} />
             </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+          </Chart>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Chart title="Measured Oxygen Saturation">
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="time" stroke="#94a3b8" />
+                <YAxis stroke="#94a3b8" />
+                <Tooltip contentStyle={{ backgroundColor: '#0f172a' }} />
+                <Line dataKey="oxygenLevel" stroke="#10b981" dot={false} />
+              </LineChart>
+            </Chart>
+            <Chart title="Measured Stress Score">
+              <AreaChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="time" stroke="#94a3b8" />
+                <YAxis stroke="#94a3b8" />
+                <Tooltip contentStyle={{ backgroundColor: '#0f172a' }} />
+                <Area dataKey="stressScore" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.15} />
+              </AreaChart>
+            </Chart>
+          </div>
+        </>
+      )}
 
-      {/* Risk Score Comparison */}
-      <div className="glass-dark card-hover p-6 rounded-2xl">
-        <h3 className="text-xl font-bold text-gradient ai-glow-text mb-6">Risk Score Breakdown</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="glass-dark p-6 rounded-2xl">
+        <h3 className="text-lg font-bold text-white mb-4">Heuristic Risk Scores</h3>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
-            { condition: 'Atrial Fibrillation', score: riskScores?.atrialFibrillation || 0, color: 'bg-blue-500' },
-            { condition: 'Heart Failure', score: riskScores?.heartFailure || 0, color: 'bg-purple-500' },
-            { condition: 'Myocardial Infarction', score: riskScores?.myocardialInfarction || 0, color: 'bg-orange-500' },
-            { condition: 'Sudden Cardiac Death', score: riskScores?.suddenCardiacDeath || 0, color: 'bg-red-500' },
-          ].map((item, idx) => (
-            <div key={idx} className="p-5 bg-slate-900/60 rounded-xl border border-slate-700/50 backdrop-blur-md">
-              <p className="text-sm font-bold tracking-wide text-slate-400 mb-4">{item.condition}</p>
-              <div className="relative h-32 flex items-center justify-center">
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className={`w-28 h-28 rounded-full ${item.color} opacity-20 animate-pulse`}></div>
-                </div>
-                <div className="relative z-10 text-center">
-                  <p className="text-2xl font-bold text-white">{item.score.toFixed(1)}%</p>
-                  <p className={`text-xs font-semibold ${item.score > 50 ? 'text-red-400' : item.score > 30 ? 'text-yellow-400' : 'text-green-400'
-                    }`}>
-                    {item.score > 50 ? 'HIGH' : item.score > 30 ? 'MODERATE' : 'LOW'}
-                  </p>
-                </div>
-              </div>
+            ['Atrial Fibrillation', riskScores?.atrialFibrillation],
+            ['Heart Failure', riskScores?.heartFailure],
+            ['Myocardial Infarction', riskScores?.myocardialInfarction],
+            ['Sudden Cardiac Death', riskScores?.suddenCardiacDeath],
+          ].map(([label, score]) => (
+            <div key={label} className="p-4 border border-slate-700 rounded-xl">
+              <div className="text-xs text-slate-400">{label}</div>
+              <div className="text-2xl text-cyan-300 font-black mt-2">{Number(score || 0).toFixed(1)}%</div>
             </div>
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Chart({ title, children }) {
+  return (
+    <div className="glass-dark p-6 rounded-2xl">
+      <h3 className="text-lg font-bold text-white mb-5">{title}</h3>
+      <ResponsiveContainer width="100%" height={280}>{children}</ResponsiveContainer>
     </div>
   );
 }

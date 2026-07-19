@@ -2,6 +2,7 @@ import { useState } from "react";
 import api from "../api/api";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import AuthShell from "../components/AuthShell";
 
 export default function SignupAdmin() {
   const navigate = useNavigate();
@@ -48,14 +49,7 @@ export default function SignupAdmin() {
   };
 
   return (
-    <div className="min-h-screen bg-brand-primary flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-0 -left-20 w-[40rem] h-[40rem] bg-brand-accent/10 rounded-full blur-[120px] animate-pulse-slow" />
-      <div
-        className="absolute bottom-0 -right-20 w-[40rem] h-[40rem] bg-amber-500/10 rounded-full blur-[120px] animate-pulse-slow"
-        style={{ animationDelay: "2s" }}
-      />
-      <div className="neural-grid absolute inset-0 opacity-[0.1] pointer-events-none" />
-
+    <AuthShell accent="amber">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -175,6 +169,6 @@ export default function SignupAdmin() {
           </Link>
         </p>
       </motion.div>
-    </div>
+    </AuthShell>
   );
 }
