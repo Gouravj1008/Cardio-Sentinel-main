@@ -19,6 +19,21 @@ const formatMetricCount = (value) => (
   typeof value === "number" && Number.isFinite(value) ? Number(value).toLocaleString() : "—"
 );
 
+const buildDiseaseThreats = (analysis, normalizedRisk) => {
+  if (Array.isArray(analysis?.diseaseThreats) && analysis.diseaseThreats.length > 0) {
+    return analysis.diseaseThreats;
+  }
+
+  if (normalizedRisk?.probabilityPercent == null) return [];
+
+  return [{
+    name: normalizedRisk.diseaseName || "Cardiovascular Risk",
+    probability: normalizedRisk.probabilityPercent,
+    riskLevel: normalizedRisk.riskLevel,
+    keyFactors: [],
+  }];
+};
+
 export default function PatientPortal({ children }) {
   const navigate = useNavigate();
   const isHome = !children;
@@ -44,6 +59,7 @@ export default function PatientPortal({ children }) {
   const [wearableLastUpdate, setWearableLastUpdate] = useState(null);
   const [predictionLoading, setPredictionLoading] = useState(false);
   const [predictionMessage, setPredictionMessage] = useState("");
+  const [predictionCoverage, setPredictionCoverage] = useState(null);
   const [liveModelStatus, setLiveModelStatus] = useState(null);
   const [liveModelStatusError, setLiveModelStatusError] = useState("");
   const [locationInput, setLocationInput] = useState("");
@@ -273,17 +289,40 @@ export default function PatientPortal({ children }) {
     };
 
     const fetchFuturePrediction = async () => {
+      const loadStoredPrediction = async () => {
+        try {
+          const historyRes = await api.get("/disease-prediction/prediction-history");
+          return normalizeFutureDiseaseRisk(
+            historyRes.data?.data?.latestHeartDiseasePrediction ||
+            historyRes.data?.data?.latestPrediction
+          );
+        } catch {
+          return null;
+        }
+      };
+
       try {
         setPredictionLoading(true);
         setPredictionMessage("");
-        const res = await api.post("/disease-prediction/future-predict");
+        const res = await api.post("/disease-prediction/future-predict", {
+          environmentalData: environmentalData?.environmentalData || null
+        });
         const analysis = res.data?.data?.analysis;
-        const normalizedRisk = normalizeFutureDiseaseRisk(analysis);
+        const liveRisk = normalizeFutureDiseaseRisk(analysis);
+        const normalizedRisk =
+          liveRisk?.probabilityPercent != null
+            ? liveRisk
+            : (await loadStoredPrediction()) || liveRisk;
         setFutureDiseaseRisk(normalizedRisk);
         setApprovedPrescription((prev) => analysis?.approvedPrescription || prev || null);
         setRiskProjection72h(Array.isArray(analysis?.riskProjection72h) ? analysis.riskProjection72h : []);
-        setDiseaseThreats(Array.isArray(analysis?.diseaseThreats) ? analysis.diseaseThreats : []);
+        setDiseaseThreats(buildDiseaseThreats(analysis, normalizedRisk));
         setAiPrescription(Array.isArray(analysis?.aiPrescription) ? analysis.aiPrescription : []);
+        setPredictionCoverage({
+          dataSources: res.data?.data?.dataSources || {},
+          dataSourcesUsed: res.data?.data?.accuracyMetrics?.dataSourcesUsed || [],
+          completeness: res.data?.data?.accuracyMetrics?.dataCompletenessPercentage ?? null,
+        });
         if (normalizedRisk?.probabilityPercent != null) {
           setRiskTrend((prev) => {
             const next = [
@@ -298,7 +337,16 @@ export default function PatientPortal({ children }) {
         }
       } catch (err) {
         const payload = err.response?.data?.data || null;
-        setFutureDiseaseRisk(normalizeFutureDiseaseRisk(payload?.analysis));
+        const blockedRisk = normalizeFutureDiseaseRisk(payload?.analysis);
+        const storedRisk = await loadStoredPrediction();
+        const normalizedRisk = storedRisk || blockedRisk;
+        setFutureDiseaseRisk(normalizedRisk);
+        setDiseaseThreats(buildDiseaseThreats(payload?.analysis, normalizedRisk));
+        setPredictionCoverage({
+          dataSources: payload?.dataSources || {},
+          dataSourcesUsed: payload?.accuracyMetrics?.dataSourcesUsed || [],
+          completeness: payload?.accuracyMetrics?.dataCompletenessPercentage ?? null,
+        });
         setApprovedPrescription((prev) => payload?.analysis?.approvedPrescription || prev || null);
         setPredictionMessage(
           err.response?.data?.message || "Prediction will appear after fresh watch and report data are available."
@@ -455,7 +503,7 @@ export default function PatientPortal({ children }) {
       clearInterval(prescriptionHistoryTimer);
       if (socket) socket.disconnect();
     };
-  }, [isHome, patientId, socketBaseUrl]);
+  }, [isHome, patientId, socketBaseUrl, environmentalData]);
 
   // Virtual Sync Watch App Built-in functionality
   const toggleVirtualSync = () => {
@@ -486,13 +534,21 @@ export default function PatientPortal({ children }) {
               bloodPressure: { systolic, diastolic }
             }
           });
-          const predRes = await api.post('/disease-prediction/future-predict');
+          const predRes = await api.post('/disease-prediction/future-predict', {
+            environmentalData: environmentalData?.environmentalData || null
+          });
           const analysis = predRes.data?.data?.analysis || null;
           if (analysis) {
-            setFutureDiseaseRisk(normalizeFutureDiseaseRisk(analysis));
+            const normalizedRisk = normalizeFutureDiseaseRisk(analysis);
+            setFutureDiseaseRisk(normalizedRisk);
             setRiskProjection72h(Array.isArray(analysis.riskProjection72h) ? analysis.riskProjection72h : []);
-            setDiseaseThreats(Array.isArray(analysis.diseaseThreats) ? analysis.diseaseThreats : []);
+            setDiseaseThreats(buildDiseaseThreats(analysis, normalizedRisk));
             setAiPrescription(Array.isArray(analysis.aiPrescription) ? analysis.aiPrescription : []);
+            setPredictionCoverage({
+              dataSources: predRes.data?.data?.dataSources || {},
+              dataSourcesUsed: predRes.data?.data?.accuracyMetrics?.dataSourcesUsed || [],
+              completeness: predRes.data?.data?.accuracyMetrics?.dataCompletenessPercentage ?? null,
+            });
           }
         } catch (error) {
           if (error.response?.data?.data?.analysis) {
@@ -600,16 +656,51 @@ export default function PatientPortal({ children }) {
                   <div className="p-3 rounded-2xl border border-slate-800 bg-slate-900/30 text-center">
                     <div className="text-[10px] uppercase tracking-widest font-black text-slate-500">Risk Level</div>
                     <div className={`text-lg font-black mt-1 ${futureDiseaseRisk?.riskLevel === 'CRITICAL' || futureDiseaseRisk?.riskLevel === 'HIGH' ? 'text-rose-400' : futureDiseaseRisk?.riskLevel === 'MODERATE' ? 'text-amber-400' : 'text-emerald-400'}`}>
-                      {futureDiseaseRisk?.riskLevel || 'WAITING'}
+                      {futureDiseaseRisk?.riskLevel || 'UNAVAILABLE'}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl border border-slate-800 bg-slate-900/30 text-center">
                     <div className="text-[10px] uppercase tracking-widest font-black text-slate-500">Disease</div>
-                    <div className="text-sm font-bold text-white mt-1">{futureDiseaseRisk?.diseaseName || '—'}</div>
+                    <div className="text-sm font-bold text-white mt-1">{futureDiseaseRisk?.diseaseName || 'Prediction Unavailable'}</div>
                   </div>
                   <div className="p-3 rounded-2xl border border-slate-800 bg-slate-900/30 text-center">
                     <div className="text-[10px] uppercase tracking-widest font-black text-slate-500">Confidence</div>
-                    <div className="text-lg font-black text-cyan-400 mt-1">{futureDiseaseRisk?.confidence ?? '--'}%</div>
+                    <div className="text-lg font-black text-cyan-400 mt-1">
+                      {futureDiseaseRisk?.confidence != null ? `${futureDiseaseRisk.confidence}%` : 'Unavailable'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/25 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-[10px] uppercase tracking-widest font-black text-slate-500">
+                      Prediction Input Coverage
+                    </div>
+                    <div className="text-xs font-black text-cyan-300">
+                      {predictionCoverage?.completeness != null
+                        ? `${predictionCoverage.completeness}% live-field completeness`
+                        : 'Waiting for cumulative analysis'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {[
+                      ['Real-time Watch', predictionCoverage?.dataSources?.wearable],
+                      ['Cardiac Report', predictionCoverage?.dataSources?.reportExtraction],
+                      ['Clinical Record', predictionCoverage?.dataSources?.clinical],
+                      ['Location AQI', predictionCoverage?.dataSources?.environmental],
+                      ['Wearable History', predictionCoverage?.dataSources?.historical],
+                    ].map(([label, included]) => (
+                      <span
+                        key={label}
+                        className={`px-2 py-1 rounded-full border text-[10px] font-black ${
+                          included
+                            ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                            : 'border-slate-600/40 bg-slate-700/10 text-slate-400'
+                        }`}
+                      >
+                        {included ? 'Included' : 'Missing'}: {label}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
@@ -736,21 +827,31 @@ export default function PatientPortal({ children }) {
                     <input type="text" value={locationInput} onChange={(e) => setLocationInput(e.target.value)} placeholder="Enter city" className="flex-1 rounded-xl border border-slate-700 bg-slate-950/40 px-4 py-2 text-white text-sm placeholder:text-slate-500" />
                     <button onClick={() => fetchEnvironmentalData()} disabled={environmentLoading} className="px-4 py-2 rounded-xl bg-brand-accent text-brand-primary font-black text-sm">{environmentLoading ? "..." : "Fetch"}</button>
                   </div>
-                  {environmentalData && (
-                    <div className="grid grid-cols-3 gap-3 mt-3">
-                      <div className="rounded-xl border border-slate-700 bg-slate-900/30 p-2 text-center">
-                        <div className="text-[10px] text-slate-500">AQI</div>
-                        <div className="text-white text-lg font-black">{environmentalData?.environmentalData?.aqi ?? "--"}</div>
-                      </div>
-                      <div className="rounded-xl border border-slate-700 bg-slate-900/30 p-2 text-center">
-                        <div className="text-[10px] text-slate-500">Temp</div>
-                        <div className="text-white text-lg font-black">{environmentalData?.environmentalData?.ambientTemp ?? "--"}°C</div>
-                      </div>
-                      <div className="rounded-xl border border-slate-700 bg-slate-900/30 p-2 text-center">
-                        <div className="text-[10px] text-slate-500">AQI Risk</div>
-                        <div className="text-white text-lg font-black">{environmentalRisk?.heartDiseaseRisk?.probability != null ? `${Math.round(Number(environmentalRisk.heartDiseaseRisk.probability) * 100)}%` : "--"}</div>
-                      </div>
+                  {environmentError && (
+                    <div className="mt-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
+                      {environmentError}
                     </div>
+                  )}
+                  {environmentalData && (
+                    <>
+                      <div className="mt-3 text-xs text-slate-400">
+                        Resolved location: <span className="text-white font-bold">{environmentalData.resolvedName || environmentalData.query}</span>
+                      </div>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-2">
+                        {[
+                          ['US AQI', environmentalData?.environmentalData?.aqi],
+                          ['PM2.5', environmentalData?.environmentalData?.pm25],
+                          ['PM10', environmentalData?.environmentalData?.pm10],
+                          ['Temp', environmentalData?.environmentalData?.ambientTemp != null ? `${environmentalData.environmentalData.ambientTemp}°C` : null],
+                          ['AQI Risk', environmentalRisk?.heartDiseaseRisk?.probability != null ? `${Math.round(Number(environmentalRisk.heartDiseaseRisk.probability) * 100)}%` : null],
+                        ].map(([label, value]) => (
+                          <div key={label} className="rounded-xl border border-slate-700 bg-slate-900/30 p-2 text-center">
+                            <div className="text-[10px] text-slate-500">{label}</div>
+                            <div className="text-white text-lg font-black">{value ?? '--'}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -765,9 +866,11 @@ export default function PatientPortal({ children }) {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <div className="text-[10px] uppercase tracking-widest font-black text-slate-500">72-Hour Risk Projection</div>
-                      <div className="text-white text-lg font-black mt-1">{futureDiseaseRisk?.diseaseName || 'Heart Disease Risk'}</div>
+                      <div className="text-white text-lg font-black mt-1">{futureDiseaseRisk?.diseaseName || 'Cardiovascular Risk (Subtype Not Determined)'}</div>
                     </div>
-                    <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-bold ${getRiskTone(futureDiseaseRisk?.riskLevel)}`}>{futureDiseaseRisk?.probabilityPercent ?? '--'}%</div>
+                    <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-bold ${getRiskTone(futureDiseaseRisk?.riskLevel)}`}>
+                      {futureDiseaseRisk?.probabilityPercent != null ? `${futureDiseaseRisk.probabilityPercent}%` : 'Unavailable'}
+                    </div>
                   </div>
                   {riskProjection72h.length > 0 ? (
                     <div className="h-56">
@@ -806,24 +909,55 @@ export default function PatientPortal({ children }) {
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                 <div className="text-[10px] uppercase tracking-widest font-black text-slate-500 mb-1">Top Disease Threats (Real-Time Analysis)</div>
                 {diseaseThreats.length === 0 ? (
-                  <div className="text-slate-400 text-sm p-8 text-center rounded-xl border border-slate-800 bg-slate-900/30">Sync watch data and upload a report to see disease predictions</div>
+                  <div className="text-slate-400 text-sm p-8 text-center rounded-xl border border-slate-800 bg-slate-900/30">No prediction data is available yet</div>
                 ) : (
-                  diseaseThreats.map((d, i) => (
-                    <div key={i} className="p-4 rounded-xl border border-slate-700 bg-slate-900/30">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="text-white font-bold capitalize">{d.name}</div>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${getRiskTone(d.riskLevel)}`}>{d.probability}%</span>
-                      </div>
-                      <div className="w-full bg-slate-800 rounded-full h-2 mb-2">
-                        <div className={`h-2 rounded-full transition-all ${d.probability >= 70 ? 'bg-rose-500' : d.probability >= 40 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(d.probability, 100)}%` }} />
-                      </div>
-                      <div className="flex gap-2 flex-wrap">
-                        {d.keyFactors?.map((f, fi) => (
-                          <span key={fi} className="text-[10px] text-slate-400 bg-slate-800/50 px-2 py-0.5 rounded">{f.factor}: {f.value}</span>
-                        ))}
-                      </div>
+                  <div className="rounded-xl border border-slate-700 bg-slate-900/30 p-4">
+                    <div style={{ height: `${Math.max(220, diseaseThreats.length * 58)}px` }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={diseaseThreats}
+                          layout="vertical"
+                          margin={{ top: 8, right: 32, left: 24, bottom: 8 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" horizontal={false} />
+                          <XAxis
+                            type="number"
+                            domain={[0, 100]}
+                            tickFormatter={(value) => `${value}%`}
+                            tick={{ fill: "#94a3b8", fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            type="category"
+                            dataKey="name"
+                            width={190}
+                            tick={{ fill: "#e2e8f0", fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            formatter={(value) => [`${value}%`, "Predicted risk"]}
+                            contentStyle={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10 }}
+                          />
+                          <Bar
+                            dataKey="probability"
+                            name="Predicted risk"
+                            fill="#22d3ee"
+                            radius={[0, 6, 6, 0]}
+                            maxBarSize={28}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
                     </div>
-                  ))
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {diseaseThreats.map((d, i) => (
+                        <span key={`${d.name}-${i}`} className={`px-2 py-1 rounded-full text-[11px] font-bold border ${getRiskTone(d.riskLevel)}`}>
+                          {d.name}: {d.probability}%
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </motion.div>
             )}

@@ -12,7 +12,7 @@ const reportSchema = new mongoose.Schema({
   },
   reportType: {
     type: String,
-    enum: ['ecg', 'blood', 'echo', 'general'],
+    enum: ['ecg', 'blood', 'echo', 'general', 'comprehensive'],
     required: true
   },
   fileName: String,
@@ -62,7 +62,9 @@ const reportSchema = new mongoose.Schema({
     hybridPrediction: {
       probability: Number,
       prediction: String,
+      diseaseName: String,
       riskLevel: String,
+      confidence: Number,
       source: String,
       modelAccuracy: Number
     }

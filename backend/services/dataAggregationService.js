@@ -149,31 +149,33 @@ class DataAggregationService {
 
       return {
         timestamp: latest.createdAt,
-        age: latest.age,
-        bmi: latest.bmi,
-        weight: latest.weight,
-        height: latest.height,
+        age: latest.vitals?.age,
+        bmi: latest.vitals?.bmi,
+        weight: latest.vitals?.weight,
+        height: latest.vitals?.height,
         bloodPressure: {
-          systolic: latest.bloodPressureSystolic,
-          diastolic: latest.bloodPressureDiastolic
+          systolic: latest.vitals?.bloodPressure?.systolic,
+          diastolic: latest.vitals?.bloodPressure?.diastolic
         },
-        cholesterol: latest.cholesterol,
-        hdl: latest.hdl,
-        ldl: latest.ldl,
-        triglycerides: latest.triglycerides,
-        bloodSugar: latest.bloodSugar,
-        hba1c: latest.hba1c,
-        smoker: latest.smoker,
-        familyHistory: latest.familyHistory,
-        activityLevel: latest.activityLevel,
+        cholesterol: latest.labResults?.cholesterol?.total,
+        hdl: latest.labResults?.cholesterol?.hdl,
+        ldl: latest.labResults?.cholesterol?.ldl,
+        triglycerides: latest.labResults?.cholesterol?.triglycerides,
+        bloodSugar: latest.labResults?.bloodSugar,
+        hba1c: latest.labResults?.hba1c,
+        smoker: latest.lifestyle?.smokingStatus,
+        familyHistory: latest.lifestyle?.familyHistory,
+        activityLevel: latest.lifestyle?.activityLevel,
+        uciHeartFeatures: latest.clinicalHeartAssessment,
+        heartDiseaseSurvey: latest.heartDiseaseSurveyAssessment,
         historicalRecords: records.map(r => ({
           timestamp: r.createdAt,
-          bmi: r.bmi,
+          bmi: r.vitals?.bmi,
           bloodPressure: {
-            systolic: r.bloodPressureSystolic,
-            diastolic: r.bloodPressureDiastolic
+            systolic: r.vitals?.bloodPressure?.systolic,
+            diastolic: r.vitals?.bloodPressure?.diastolic
           },
-          cholesterol: r.cholesterol
+          cholesterol: r.labResults?.cholesterol?.total
         }))
       };
     } catch (error) {
@@ -334,10 +336,10 @@ class DataAggregationService {
 
     // Add/override with health records if available
     if (healthRecords) {
-      vitals.systolic = healthRecords.bloodPressure?.systolic || 120;
-      vitals.diastolic = healthRecords.bloodPressure?.diastolic || 80;
-      vitals.bmi = healthRecords.bmi || 24;
-      vitals.age = healthRecords.age || 50;
+      vitals.systolic = healthRecords.bloodPressure?.systolic;
+      vitals.diastolic = healthRecords.bloodPressure?.diastolic;
+      vitals.bmi = healthRecords.bmi;
+      vitals.age = healthRecords.age;
     }
 
     return vitals;
@@ -350,15 +352,18 @@ class DataAggregationService {
     const clinical = {};
 
     if (healthRecords) {
-      clinical.cholesterol = healthRecords.cholesterol || 200;
-      clinical.bloodSugar = healthRecords.bloodSugar || 100;
+      clinical.age = healthRecords.age;
+      clinical.cholesterol = healthRecords.cholesterol;
+      clinical.bloodSugar = healthRecords.bloodSugar;
       clinical.hdl = healthRecords.hdl;
       clinical.ldl = healthRecords.ldl;
       clinical.triglycerides = healthRecords.triglycerides;
       clinical.hba1c = healthRecords.hba1c;
-      clinical.smoking = healthRecords.smoker ? 1 : 0;
-      clinical.familyHistory = healthRecords.familyHistory ? 1 : 0;
-      clinical.activityLevel = healthRecords.activityLevel || 2;
+      clinical.smoking = healthRecords.smoker;
+      clinical.familyHistory = healthRecords.familyHistory;
+      clinical.activityLevel = healthRecords.activityLevel;
+      clinical.uciHeartFeatures = healthRecords.uciHeartFeatures;
+      clinical.heartDiseaseSurvey = healthRecords.heartDiseaseSurvey;
     }
 
     if (reports && reports.length > 0) {

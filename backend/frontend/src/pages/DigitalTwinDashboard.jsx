@@ -39,6 +39,10 @@ export default function DigitalTwinDashboard() {
         suddenCardiacDeath: Number(statusPayload.riskScores?.scdRisk || 0),
         overallRisk: Number(statusPayload.riskScores?.overallRisk || 0),
       },
+      recommendations: Array.isArray(statusPayload.recommendations) ? statusPayload.recommendations : [],
+      dataQuality: statusPayload.dataQuality || null,
+      validation: statusPayload.validation || null,
+      subscription: statusPayload.subscription || null,
       timestamp: new Date(),
     }));
   }, [patientId]);
@@ -143,6 +147,9 @@ export default function DigitalTwinDashboard() {
             <div className="inline-block px-4 py-2 bg-green-500/10 border border-green-500/50 rounded-lg animate-pulse-slow">
               <p className="text-green-400 font-semibold tracking-widest text-sm text-shadow-glow">SYSTEM ACTIVE</p>
             </div>
+            <p className="text-xs text-slate-400 mt-2">
+              {twinData?.subscription?.plan?.name || 'Explorer'} · {twinData?.subscription?.tokens?.remaining ?? 0} analysis tokens
+            </p>
           </div>
         </div>
       </div>
@@ -208,7 +215,7 @@ export default function DigitalTwinDashboard() {
           <TwinVisualization patientId={patientId} metrics={twinData?.metrics} />
         )}
         {activeTab === 'metrics' && (
-          <SystemMetrics metrics={twinData?.metrics} riskScores={twinData?.riskScores} />
+          <SystemMetrics patientId={patientId} metrics={twinData?.metrics} riskScores={twinData?.riskScores} />
         )}
         {activeTab === 'medication' && (
           <MedicationSimulator patientId={patientId} onSimulationComplete={() => setActiveTab('overview')} />
@@ -220,7 +227,7 @@ export default function DigitalTwinDashboard() {
           <ScenarioComparison patientId={patientId} />
         )}
         {activeTab === 'recommendations' && (
-          <ClinicalRecommendations patientId={patientId} metrics={twinData?.metrics} riskScores={twinData?.riskScores} />
+          <ClinicalRecommendations patientId={patientId} recommendations={twinData?.recommendations} validation={twinData?.validation} />
         )}
       </div>
     </div>
@@ -237,23 +244,29 @@ function OverviewTab({ twinData }) {
           <h2 className="text-xl font-bold text-gradient ai-glow-text mb-4">Virtual Heart Model Status</h2>
           <div className="space-y-3">
             {[
-              { name: 'Electrical Model', status: 'Active', accuracy: '94%' },
-              { name: 'Hemodynamic Model', status: 'Active', accuracy: '91%' },
-              { name: 'Mechanical Model', status: 'Active', accuracy: '89%' },
-              { name: 'Autonomic Model', status: 'Active', accuracy: '86%' },
-              { name: 'Integration Model', status: 'Active', accuracy: '84%' },
-            ].map((model, idx) => (
+              { name: 'Electrical Model', fields: ['heartRate'] },
+              { name: 'Hemodynamic Model', fields: ['systolicBP', 'diastolicBP'] },
+              { name: 'Mechanical Model', fields: ['ejectionFraction'] },
+              { name: 'Oxygenation Model', fields: ['oxygenLevel'] },
+              { name: 'Integration Model', fields: ['heartRate', 'systolicBP', 'diastolicBP', 'oxygenLevel', 'ejectionFraction'] },
+            ].map((model, idx) => {
+              const measured = model.fields.filter((field) => twinData?.dataQuality?.measuredFields?.includes(field)).length;
+              const coverage = Math.round((measured / model.fields.length) * 100);
+              return (
               <div key={idx} className="flex items-center justify-between p-3 bg-slate-800/50 rounded">
                 <div>
                   <p className="font-semibold text-white">{model.name}</p>
-                  <p className="text-sm text-slate-400">Status: {model.status}</p>
+                  <p className="text-sm text-slate-400">Status: {coverage > 0 ? 'Patient data available' : 'Using estimates'}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-green-400 font-bold">{model.accuracy}</p>
-                  <p className="text-xs text-slate-400">Confidence</p>
+                  <p className="text-green-400 font-bold">{coverage}%</p>
+                  <p className="text-xs text-slate-400">Measured input coverage</p>
                 </div>
               </div>
-            ))}
+            )})}
+            <div className="p-3 rounded bg-amber-500/10 border border-amber-400/30 text-amber-200 text-sm">
+              Validation: Not clinically validated. Coverage is not diagnostic accuracy.
+            </div>
           </div>
         </div>
       </div>

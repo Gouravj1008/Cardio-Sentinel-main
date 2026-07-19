@@ -285,13 +285,11 @@ exports.getLatestWearableData = async (req, res) => {
       });
     }
 
-    // Get latest wearable record (synced, within last 24 hours)
+    // Return the newest reading even when stale; freshness metadata tells the UI
+    // whether it is suitable for real-time clinical monitoring.
     const latestWearable = await WearableData.findOne({
       patient: patientId,
-      synced: true,
-      timestamp: {
-        $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) // Last 24 hours
-      }
+      synced: true
     })
       .sort({ timestamp: -1 })
       .limit(1);

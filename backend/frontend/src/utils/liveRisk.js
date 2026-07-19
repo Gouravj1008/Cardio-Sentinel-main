@@ -49,39 +49,110 @@ export function normalizeWearableSnapshot(raw = {}) {
   };
 }
 
+const GENERIC_HEART_DISEASE_NAMES = new Set([
+  "heart disease risk",
+  "future heart disease risk",
+  "high-risk future heart disease",
+  "heart disease reported",
+]);
+
+function getSpecificCardiacThreat(value) {
+  const threatLabels = {
+    "atrial fibrillation": "Atrial Fibrillation Risk",
+    "heart failure": "Heart Failure Risk",
+    "coronary heart disease": "Coronary Heart Disease Risk",
+  };
+
+  return (Array.isArray(value?.diseaseThreats) ? value.diseaseThreats : [])
+    .filter((threat) => threatLabels[String(threat?.name || "").toLowerCase()])
+    .sort((a, b) => Number(b?.probability || 0) - Number(a?.probability || 0))
+    .map((threat) => ({
+      name: threatLabels[String(threat.name).toLowerCase()],
+      probability: Number(threat.probability || 0),
+    }))
+    .find((threat) => threat.probability >= 40)?.name;
+}
+
 export function normalizeFutureDiseaseRisk(raw) {
   if (!raw) return null;
 
-  const probabilityPercent =
-    typeof raw.probabilityPercent === "number"
-      ? Math.round(raw.probabilityPercent)
-      : typeof raw.overallProbability === "number"
-        ? Math.round(raw.overallProbability)
-        : typeof raw.probability === "number"
-          ? Math.round((raw.probability <= 1 ? raw.probability * 100 : raw.probability))
-          : null;
+  const value =
+    raw.analysis ||
+    raw.futureDiseaseRisk ||
+    raw.hybridPrediction ||
+    raw.latestHeartDiseasePrediction ||
+    raw;
 
-  const riskLevel = String(raw.riskLevel || raw.overallRiskLevel || "UNKNOWN").toUpperCase();
-  const freshness = normalizeFreshnessMeta(raw.realTimeStatus || raw.freshness);
+  const probabilityPercent =
+    typeof value.probabilityPercent === "number"
+      ? Math.round(value.probabilityPercent)
+      : typeof value.overallProbability === "number"
+        ? Math.round(value.overallProbability)
+        : typeof value.probability === "number"
+          ? Math.round(value.probability <= 1 ? value.probability * 100 : value.probability)
+          : typeof value.riskScore === "number"
+            ? Math.round(value.riskScore <= 1 ? value.riskScore * 100 : value.riskScore)
+            : null;
+
+  const derivedRiskLevel =
+    probabilityPercent == null
+      ? "UNAVAILABLE"
+      : probabilityPercent >= 80
+        ? "CRITICAL"
+        : probabilityPercent >= 60
+          ? "HIGH"
+          : probabilityPercent >= 40
+            ? "MODERATE"
+            : "LOW";
+  const riskLevel = String(
+    value.riskLevel || value.overallRiskLevel || derivedRiskLevel
+  ).toUpperCase();
+  const freshness = normalizeFreshnessMeta(value.realTimeStatus || value.freshness);
+  const prediction = value.prediction;
+  const explicitDiseaseName = value.diseaseName || value.disease_name || null;
+  const isSpecificDiseaseName =
+    explicitDiseaseName &&
+    !GENERIC_HEART_DISEASE_NAMES.has(String(explicitDiseaseName).trim().toLowerCase());
+  const specificCardiacThreat = getSpecificCardiacThreat(value);
+  const diseaseName =
+    (isSpecificDiseaseName ? explicitDiseaseName : null) ||
+    specificCardiacThreat ||
+    (String(prediction) === "1"
+      ? "Heart Disease Reported (Subtype Not Determined)"
+      : String(prediction) === "0"
+        ? "No Heart Disease Reported"
+        : probabilityPercent != null
+          ? "Cardiovascular Risk (Subtype Not Determined)"
+          : "Prediction Unavailable");
+  const confidenceValue =
+    typeof value.confidence === "number"
+      ? value.confidence
+      : typeof value.confidenceScore === "number"
+        ? value.confidenceScore
+        : typeof raw.accuracyMetrics?.confidenceScore === "number"
+          ? raw.accuracyMetrics.confidenceScore
+          : probabilityPercent != null
+            ? Math.abs(probabilityPercent - 50) * 2
+            : null;
 
   return {
-    diseaseName: raw.diseaseName || "Future Heart Disease Risk",
+    diseaseName,
     probabilityPercent,
     riskLevel,
-    confidence: typeof raw.confidence === "number" ? Math.round(raw.confidence) : null,
-    source: raw.source || "futureDiseasePredictionService",
-    predictionType: raw.predictionType || "future_heart_disease_real_time_only",
-    recommendations: Array.isArray(raw.recommendations) ? raw.recommendations : [],
+    confidence: confidenceValue == null ? null : Math.round(confidenceValue),
+    source: value.source || raw.source || "heartDiseasePrediction",
+    predictionType: value.predictionType || raw.predictionType || "heart_disease_prediction",
+    recommendations: Array.isArray(value.recommendations) ? value.recommendations : [],
     realTimeStatus: freshness,
-    isReady:
-      probabilityPercent != null &&
-      freshness.isLive &&
-      freshness.hasReportExtraction,
+    isReady: probabilityPercent != null,
   };
 }
 
 export function getRiskTone(level) {
   const normalized = String(level || "").toUpperCase();
+  if (normalized === "UNAVAILABLE" || normalized === "UNKNOWN" || !normalized) {
+    return "text-slate-300 border-slate-500/40 bg-slate-500/10";
+  }
   if (normalized === "CRITICAL" || normalized === "HIGH") {
     return "text-rose-300 border-rose-400/40 bg-rose-400/10";
   }

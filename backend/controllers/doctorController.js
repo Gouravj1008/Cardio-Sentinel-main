@@ -142,6 +142,10 @@ const buildDoctorSafeSummary = ({ patient, latestRecord, latestWearable }) => {
         bloodPressure: latestWearable?.data?.bloodPressure ?? latestRecord?.vitals?.bloodPressure ?? null,
         steps: latestWearable?.data?.steps ?? null,
         stressScore: latestWearable?.data?.stressScore ?? null,
+        sleepDuration: latestWearable?.data?.sleepDuration ?? null,
+        skinTemp: latestWearable?.data?.skinTemp ?? null,
+        aqi: latestWearable?.data?.aqi ?? null,
+        caloriesBurned: latestWearable?.data?.caloriesBurned ?? null,
         bloodSugar: latestRecord?.labResults?.bloodSugar ?? null,
         cholesterol: latestRecord?.labResults?.cholesterol?.total ?? null
       },
@@ -181,7 +185,7 @@ exports.getDoctorPatients = async (req, res, next) => {
     const [patients, latestHealthRecords, latestWearableRecords] = await Promise.all([
       User.find({ _id: { $in: patientIds }, role: 'patient' }).select('name dateOfBirth gender email'),
       HealthRecord.aggregate([
-        { $match: { doctor: new mongoose.Types.ObjectId(doctorId), patient: { $in: objectIds } } },
+        { $match: { patient: { $in: objectIds } } },
         { $sort: { recordDate: -1 } },
         { $group: { _id: '$patient', latestRecord: { $first: '$$ROOT' } } }
       ]),
@@ -208,9 +212,16 @@ exports.getDoctorPatients = async (req, res, next) => {
       return {
         patientId: patient._id,
         name: patient.name,
+        email: patient.email || '',
         age: getAgeFromDob(patient.dateOfBirth) ?? 'N/A',
         riskScore: latestRecord?.aiAnalysis?.riskScore ?? wearableRisk.score,
         riskLevel: latestRecord?.aiAnalysis?.riskLevel || wearableRisk.level,
+        confidence: latestRecord?.aiAnalysis?.confidence
+          ?? latestRecord?.aiAnalysis?.hybridPrediction?.confidence
+          ?? latestRecord?.aiAnalysis?.hybridPrediction?.modelAccuracy
+          ?? null,
+        diseaseName: latestRecord?.aiAnalysis?.hybridPrediction?.diseaseName || null,
+        futurePrediction: latestRecord?.aiAnalysis?.hybridPrediction || null,
         summary: {
           heartRate: latestWearable?.data?.heartRate ?? latestRecord?.vitals?.heartRate ?? null,
           oxygenLevel: latestWearable?.data?.oxygenLevel ?? latestRecord?.vitals?.oxygenSaturation ?? null,
@@ -325,7 +336,7 @@ exports.getPatientSummary = async (req, res, next) => {
 
     const [patient, latestRecord, latestWearable] = await Promise.all([
       User.findOne({ _id: patientId, role: 'patient' }).select('name dateOfBirth gender'),
-      HealthRecord.findOne({ patient: patientId, doctor: doctorId }).sort({ recordDate: -1 }),
+      HealthRecord.findOne({ patient: patientId }).sort({ recordDate: -1 }),
       WearableData.findOne({ patient: patientId }).sort({ timestamp: -1 })
     ]);
 

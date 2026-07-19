@@ -82,6 +82,25 @@ const userSchema = new mongoose.Schema({
       researchParticipation: Boolean
     }
   },
+  subscription: {
+    plan: {
+      type: String,
+      enum: ['free', 'clinical', 'enterprise'],
+      default: 'free'
+    },
+    status: {
+      type: String,
+      enum: ['active', 'inactive', 'past_due', 'cancelled'],
+      default: 'active'
+    },
+    currentPeriodStart: Date,
+    currentPeriodEnd: Date,
+    analysisTokens: {
+      allowance: { type: Number, default: 5 },
+      remaining: { type: Number, default: 5 },
+      resetAt: Date
+    }
+  },
   createdAt: {
     type: Date,
     default: Date.now

@@ -1,0 +1,21 @@
+{
+  "id": "andls555/heart-disease-prediction",
+  "id_no": 25050173,
+  "title": "Heart Disease Prediction",
+  "code_file": "heart-disease-prediction.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": [
+    "kamilpytlak/personal-key-indicators-of-heart-disease"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-images/python@sha256:e82b3871f9a75cfe5c86cc40a6d2dcd13a2d0ff1b4973eae16e3a653bc0d205f",
+  "machine_shape": "None"
+}

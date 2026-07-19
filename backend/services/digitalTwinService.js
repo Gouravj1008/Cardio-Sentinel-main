@@ -25,6 +25,7 @@ class CardiacDigitalTwin {
     // Historical snapshots for trend analysis
     this.historicalSnapshots = [];
     this.lastUpdateTime = null;
+    this.dataQuality = null;
     
     // Simulation parameters
     this.simulationStep = 0.001; // 1ms time step for physiological accuracy
@@ -37,6 +38,7 @@ class CardiacDigitalTwin {
   async initialize() {
     try {
       const patientData = await this._gatherPatientData();
+      this.dataQuality = patientData.dataQuality;
       
       // Build physiological models from patient data
       this.physiologicalModel = this._buildPhysiologicalModel(patientData);
@@ -59,6 +61,7 @@ class CardiacDigitalTwin {
         success: true,
         message: 'Digital twin initialized',
         baselineMetrics: this.physiologicalModel.getMetrics(),
+        dataQuality: this.dataQuality,
       };
     } catch (error) {
       throw new Error(`Failed to initialize digital twin: ${error.message}`);
@@ -197,7 +200,23 @@ class CardiacDigitalTwin {
       }
     }
 
-    return trajectory;
+    const finalState = trajectory[trajectory.length - 1] || state;
+    const initialSystolic = Number(initialState.systolicBP || 0);
+    const initialHeartRate = Number(initialState.heartRate || 0);
+    const adverseEvents = [
+      finalState.heartRate < 45 || finalState.heartRate > 130,
+      finalState.systolicBP < 85 || finalState.systolicBP > 190,
+      finalState.diastolicBP < 45 || finalState.diastolicBP > 120
+    ].filter(Boolean).length;
+
+    return {
+      trajectory,
+      adverse_events: adverseEvents,
+      blood_pressure_reduction: Math.max(0, initialSystolic - Number(finalState.systolicBP || initialSystolic)),
+      hr_reduction: Math.max(0, initialHeartRate - Number(finalState.heartRate || initialHeartRate)),
+      bp_reduction: Math.max(0, initialSystolic - Number(finalState.systolicBP || initialSystolic)),
+      contractility: Number(finalState.contractility || 1) - Number(initialState.contractility || 1)
+    };
   }
 
   /**
@@ -292,7 +311,7 @@ class CardiacDigitalTwin {
       riskAt48h: riskTrajectory[48],
       riskAt72h: riskTrajectory[72],
       peakRiskTime: this._findPeakRiskTime(riskTrajectory),
-      confidence: 0.87, // From validation studies
+      confidence: this._coverageConfidence(),
       primaryRiskFactor: this._identifyPrimaryRiskFactor(substrate, triggers),
     };
   }
@@ -348,7 +367,7 @@ class CardiacDigitalTwin {
       riskAt72h: Math.min(100, baseRisk * 1.05),
       fillingPressureStatus: fillingPressures,
       cardiacReserveStatus: cardiacReserve,
-      confidence: 0.84,
+      confidence: this._coverageConfidence(),
     };
   }
 
@@ -399,7 +418,7 @@ class CardiacDigitalTwin {
       primatyRiskFactor: this._identifyMIPrimaryRiskFactor(
         coronaryRiskFactors
       ),
-      confidence: 0.79,
+      confidence: this._coverageConfidence(),
     };
   }
 
@@ -442,7 +461,7 @@ class CardiacDigitalTwin {
       riskAt48h: baseRisk * 0.95,
       riskAt72h: baseRisk * 0.92,
       icdIndication: baseRisk > 4, // Consider ICD if >4%
-      confidence: 0.76,
+      confidence: this._coverageConfidence(),
     };
   }
 
@@ -554,32 +573,57 @@ class CardiacDigitalTwin {
       WearableData.findOne({ patient: this.patientId }).sort({ timestamp: -1 }).lean(),
     ]);
 
+    const reportFields = healthRecord?.reportExtract?.fields || {};
+    const measured = {
+      heartRate: wearableRecord?.data?.heartRate ?? healthRecord?.vitals?.heartRate ?? null,
+      systolicBP: wearableRecord?.data?.bloodPressure?.systolic ?? healthRecord?.vitals?.bloodPressure?.systolic ?? null,
+      diastolicBP: wearableRecord?.data?.bloodPressure?.diastolic ?? healthRecord?.vitals?.bloodPressure?.diastolic ?? null,
+      oxygenLevel: wearableRecord?.data?.oxygenLevel ?? healthRecord?.vitals?.oxygenSaturation ?? null,
+      ejectionFraction: reportFields.efPercent ?? reportFields.ejectionFraction ?? null,
+    };
+    const measuredFields = Object.entries(measured).filter(([, value]) => Number.isFinite(Number(value))).map(([key]) => key);
+    const latestTimestamp = wearableRecord?.timestamp || healthRecord?.recordDate || null;
+    const ageMinutes = latestTimestamp ? (Date.now() - new Date(latestTimestamp).getTime()) / 60000 : null;
+
     return {
-      heartRate: wearableRecord?.data?.heartRate ?? healthRecord?.vitals?.heartRate ?? 72,
-      systolicBP: wearableRecord?.data?.bloodPressure?.systolic ?? healthRecord?.vitals?.bloodPressure?.systolic ?? 120,
-      diastolicBP: wearableRecord?.data?.bloodPressure?.diastolic ?? healthRecord?.vitals?.bloodPressure?.diastolic ?? 80,
-      oxygenLevel: wearableRecord?.data?.oxygenLevel ?? healthRecord?.vitals?.oxygenSaturation ?? 98,
-      ejectionFraction: 55,
+      heartRate: measured.heartRate ?? 72,
+      systolicBP: measured.systolicBP ?? 120,
+      diastolicBP: measured.diastolicBP ?? 80,
+      oxygenLevel: measured.oxygenLevel ?? 98,
+      ejectionFraction: measured.ejectionFraction ?? 55,
       cardiacOutput: 5.0,
       contractility: 1.0,
       arrhythmiaRisk: 5,
+      dataQuality: {
+        measuredFields,
+        estimatedFields: ['heartRate', 'systolicBP', 'diastolicBP', 'oxygenLevel', 'ejectionFraction']
+          .filter((field) => !measuredFields.includes(field)),
+        completeness: Math.round((measuredFields.length / 5) * 100),
+        latestMeasurementAt: latestTimestamp,
+        isLive: ageMinutes != null && ageMinutes <= 15,
+        ageMinutes: ageMinutes == null ? null : Number(ageMinutes.toFixed(2)),
+        sources: {
+          wearable: Boolean(wearableRecord),
+          healthRecord: Boolean(healthRecord),
+          extractedReport: Boolean(healthRecord?.reportExtract)
+        }
+      }
     };
   }
 
   async _gatherRecentPatientData() {
-    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
     const [healthRecords, wearableData] = await Promise.all([
       HealthRecord.find({
-        patient: this.patientId,
-        createdAt: { $gte: thirtyMinutesAgo },
+        patient: this.patientId
       })
         .sort({ createdAt: -1 })
+        .limit(48)
         .lean(),
       WearableData.find({
-        patient: this.patientId,
-        createdAt: { $gte: thirtyMinutesAgo },
+        patient: this.patientId
       })
         .sort({ createdAt: -1 })
+        .limit(288)
         .lean(),
     ]);
 
@@ -589,10 +633,11 @@ class CardiacDigitalTwin {
     return {
       healthRecords,
       wearableData,
-      heartRate: latestWearable?.data?.heartRate ?? latestHealth?.vitals?.heartRate ?? 72,
-      systolicBP: latestWearable?.data?.bloodPressure?.systolic ?? latestHealth?.vitals?.bloodPressure?.systolic ?? 120,
-      diastolicBP: latestWearable?.data?.bloodPressure?.diastolic ?? latestHealth?.vitals?.bloodPressure?.diastolic ?? 80,
-      ejectionFraction: 55,
+      heartRate: latestWearable?.data?.heartRate ?? latestHealth?.vitals?.heartRate ?? this.physiologicalModel?.getState().heartRate,
+      systolicBP: latestWearable?.data?.bloodPressure?.systolic ?? latestHealth?.vitals?.bloodPressure?.systolic ?? this.physiologicalModel?.getState().systolicBP,
+      diastolicBP: latestWearable?.data?.bloodPressure?.diastolic ?? latestHealth?.vitals?.bloodPressure?.diastolic ?? this.physiologicalModel?.getState().diastolicBP,
+      oxygenLevel: latestWearable?.data?.oxygenLevel ?? latestHealth?.vitals?.oxygenSaturation ?? this.physiologicalModel?.getState().oxygenLevel,
+      ejectionFraction: this.physiologicalModel?.getState().ejectionFraction ?? 55,
       cardiacOutput: 5.0,
     };
   }
@@ -605,6 +650,7 @@ class CardiacDigitalTwin {
       diastolicBP: recentData.diastolicBP || 80,
       ejectionFraction: recentData.ejectionFraction || 50,
       cardiacOutput: recentData.cardiacOutput || 5.0,
+      oxygenSaturation: recentData.oxygenLevel ?? 98,
       // ... additional features extracted from data
     };
   }
@@ -916,8 +962,12 @@ class CardiacDigitalTwin {
     return {
       overallScore: overallScore,
       hourlyForecast: hourlyForecast,
-      confidence: 0.82,
+      confidence: this._coverageConfidence(),
     };
+  }
+
+  _coverageConfidence() {
+    return Math.max(0.2, Math.min(0.9, Number(this.dataQuality?.completeness || 0) / 100));
   }
 }
 
@@ -939,6 +989,8 @@ class PhysiologicalModel {
       diastolicBP: data.diastolicBP || 80,
       cardiacOutput: data.cardiacOutput || 5.0,
       contractility: data.contractility || 1.0,
+      oxygenLevel: data.oxygenLevel,
+      ejectionFraction: data.ejectionFraction,
     };
   }
 
@@ -949,7 +1001,11 @@ class PhysiologicalModel {
   getMetrics() {
     return {
       heartRate: this.state.heartRate,
+      systolic: this.state.systolicBP,
+      diastolic: this.state.diastolicBP,
       bloodPressure: `${this.state.systolicBP}/${this.state.diastolicBP}`,
+      oxygenLevel: this.state.oxygenLevel,
+      ejectionFraction: this.state.ejectionFraction,
       cardiacOutput: this.state.cardiacOutput.toFixed(2),
       contractility: (this.state.contractility * 100).toFixed(0) + '%',
     };

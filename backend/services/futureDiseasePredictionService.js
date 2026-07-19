@@ -150,12 +150,36 @@ function getFreshnessMeta(timestamp) {
   };
 }
 
-function deriveHeartDiseaseName(reportSignals, mlPrediction) {
+function deriveHeartDiseaseName(reportSignals, mlPrediction, riskMetrics = {}) {
   if (reportSignals.hasArrhythmia) return 'Atrial Fibrillation Risk';
   if (reportSignals.hasLowEf) return 'Heart Failure Risk';
   if (reportSignals.hasIschemia || reportSignals.hasStAbnormality) return 'Ischemic Heart Disease Risk';
-  if (mlPrediction?.probability >= 0.7) return 'High-Risk Future Heart Disease';
-  return 'Future Heart Disease Risk';
+
+  const cardiacCandidates = [
+    ['coronaryHeartDisease', 'Coronary Heart Disease Risk'],
+    ['heartFailure', 'Heart Failure Risk'],
+    ['atrialFibrillation', 'Atrial Fibrillation Risk']
+  ]
+    .map(([key, label]) => ({
+      label,
+      probability: Number(riskMetrics[key]?.probability)
+    }))
+    .filter((candidate) => Number.isFinite(candidate.probability))
+    .sort((a, b) => b.probability - a.probability);
+
+  if (cardiacCandidates[0]?.probability >= 0.4) {
+    return cardiacCandidates[0].label;
+  }
+
+  if (Number(mlPrediction?.probability) < 0.4) {
+    return 'No Specific Heart Disease Pattern Identified';
+  }
+
+  return 'Cardiovascular Risk (Subtype Not Determined)';
+}
+
+function hasFiniteValue(value) {
+  return value !== null && value !== undefined && Number.isFinite(Number(value));
 }
 
 function buildHeartDiseaseRecommendations(riskLevel, diseaseName) {
@@ -241,6 +265,7 @@ async function predictWithLiveFutureModel(allData, reportSignals, trend) {
   const vitals = allData.latestHealthRecord?.vitals || {};
   const labs = allData.latestHealthRecord?.labResults || {};
   const wearable = allData.wearableData?.data || {};
+  const environmental = allData.environmentalData || {};
   const lifestyle = allData.latestHealthRecord?.lifestyle || {};
   const prescriptionInsights = allData.prescriptionInsights || {};
   const systolic =
@@ -272,11 +297,11 @@ async function predictWithLiveFutureModel(allData, reportSignals, trend) {
     hba1c,
     heart_rate: wearable.heartRate ?? trend.hrMean ?? vitals.heartRate ?? null,
     oxygen_saturation: wearable.oxygenLevel ?? trend.spo2Mean ?? vitals.oxygenSaturation ?? null,
-    temperature: wearable.skinTemp ?? wearable.temperature ?? vitals.temperature ?? null,
+    temperature: wearable.skinTemp ?? wearable.temperature ?? environmental.ambientTemp ?? vitals.temperature ?? null,
     steps: wearable.steps ?? trend.stepsMean ?? null,
     sleep_hours: wearable.sleepDuration ?? wearable.sleepHours ?? trend.sleepMean ?? null,
     stress_score: wearable.stressScore ?? trend.stressMean ?? null,
-    aqi: wearable.aqi ?? null,
+    aqi: environmental.aqi ?? wearable.aqi ?? null,
     smoking: currentSmoker,
     current_smoker: currentSmoker,
     cigs_per_day: currentSmoker ? 10 : 0,
@@ -450,7 +475,7 @@ function extractMedicationInteractions(prescriptions) {
 }
 
 // ===== MULTI-SOURCE DATA AGGREGATION =====
-async function aggregateAllDataSources(patientId, includeHistorical = true) {
+async function aggregateAllDataSources(patientId, includeHistorical = true, environmentalData = null) {
   try {
     // Fetch user
     const user = await User.findById(patientId).select('healthProfile');
@@ -487,6 +512,7 @@ async function aggregateAllDataSources(patientId, includeHistorical = true) {
       wearableSeries,
       prescriptionInsights,
       historicalRecords,
+      environmentalData,
       timestamp: new Date()
     };
   } catch (error) {
@@ -500,6 +526,7 @@ function calculateEnhancedRisk(allData) {
   const vitals = allData.latestHealthRecord?.vitals || {};
   const labs = allData.latestHealthRecord?.labResults || {};
   const wearable = allData.latestHealthRecord?.wearable || allData.wearableData?.data || {};
+  const environmental = allData.environmentalData || {};
   const lifestyle = allData.latestHealthRecord?.lifestyle || {};
   const prescriptionInsights = allData.prescriptionInsights || {};
   const reportSignals = extractReportSignals(allData.latestHealthRecord?.reportExtract || {});
@@ -515,7 +542,7 @@ function calculateEnhancedRisk(allData) {
   const totalChol = labs.cholesterol?.total || 200;
   const ldl = labs.cholesterol?.ldl || 130;
   const hdl = labs.cholesterol?.hdl || 40;
-  const aqi = wearable.aqi || 50;
+  const aqi = environmental.aqi ?? wearable.aqi ?? null;
   const o2 = vitals.oxygenSaturation || 98;
   const temp = vitals.temperature || 37;
   const age = lifestyle.age || 50;
@@ -891,7 +918,11 @@ function getMonitoringFrequency(riskLevel) {
 // ===== MAIN PREDICTION FUNCTION =====
 async function predictFutureDisease(patientId, options = {}) {
   try {
-    const allData = await aggregateAllDataSources(patientId, false);
+    const allData = await aggregateAllDataSources(
+      patientId,
+      false,
+      options.environmentalData || null
+    );
     const reportSignals = extractReportSignals(allData.latestHealthRecord?.reportExtract || {});
     const trend = calculateWearableTrendFeatures(allData.wearableSeries || []);
     const freshness = getFreshnessMeta(allData.wearableData?.timestamp);
@@ -957,7 +988,12 @@ async function predictFutureDisease(patientId, options = {}) {
 
     const probability = clip(Number(mlPrediction.probability || 0), 0, 1);
     const overallRiskLevel = getRiskFromNormalized(probability);
-    const diseaseName = deriveHeartDiseaseName(reportSignals, mlPrediction);
+    const comprehensiveRiskMetrics = calculateEnhancedRisk(allData);
+    const diseaseName = deriveHeartDiseaseName(
+      reportSignals,
+      mlPrediction,
+      comprehensiveRiskMetrics
+    );
     const recommendations = buildHeartDiseaseRecommendations(overallRiskLevel, diseaseName);
     const approvedPrescription = buildDoctorApprovedPrescription(allData.prescriptionInsights, diseaseName);
 
@@ -965,6 +1001,7 @@ async function predictFutureDisease(patientId, options = {}) {
     const sourceCount = [
       allData.latestHealthRecord ? 1 : 0,
       allData.wearableData ? 1 : 0,
+      hasFiniteValue(allData.environmentalData?.aqi) ? 1 : 0,
       allData.prescriptionInsights?.hasActivePrescriptions ? 1 : 0,
       hasReportExtraction ? 1 : 0
     ].reduce((a, b) => a + b, 0);
@@ -982,9 +1019,6 @@ async function predictFutureDisease(patientId, options = {}) {
         )
       )
     );
-
-    // Comprehensive risk metrics for all diseases
-    const comprehensiveRiskMetrics = calculateEnhancedRisk(allData);
 
     // 72-Hour Risk Projection — simulate risk trajectory based on current trajectory
     const riskProjection72h = [];
@@ -1068,6 +1102,7 @@ async function predictFutureDisease(patientId, options = {}) {
       dataSources: {
         clinical: !!allData.latestHealthRecord,
         wearable: !!allData.wearableData,
+        environmental: hasFiniteValue(allData.environmentalData?.aqi),
         reportExtraction: hasReportExtraction,
         historical: (allData.wearableSeries?.length || 0) > 5
       },
@@ -1075,7 +1110,14 @@ async function predictFutureDisease(patientId, options = {}) {
         dataCompletenessPercentage: Math.round((providedRealtimeFields.length / REQUIRED_REALTIME_FIELDS.length) * 100),
         dataSources: sourceCount,
         confidenceScore,
-        dataSourcesUsed: ['Real-time watch telemetry', 'Extracted report data', ...(allData.prescriptionInsights?.hasActivePrescriptions ? ['Doctor Prescriptions'] : []), ...((allData.wearableSeries?.length || 0) > 5 ? ['Historical Wearable Trend'] : [])],
+        dataSourcesUsed: [
+          'Real-time watch telemetry',
+          'Extracted report data',
+          ...(hasFiniteValue(allData.environmentalData?.aqi) ? ['Location AQI (Open-Meteo)'] : []),
+          ...(allData.latestHealthRecord ? ['Clinical health record'] : []),
+          ...(allData.prescriptionInsights?.hasActivePrescriptions ? ['Doctor Prescriptions'] : []),
+          ...((allData.wearableSeries?.length || 0) > 5 ? ['Historical Wearable Trend'] : [])
+        ],
         accuracyRating: confidenceScore >= 85 ? 'High' : confidenceScore >= 65 ? 'Moderate' : 'Low'
       },
       summary: {

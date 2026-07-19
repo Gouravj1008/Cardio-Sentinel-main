@@ -89,6 +89,44 @@ export default function Patient() {
           vitals: innerSummary.realMeasurements || null,
           reportExtract: summaryData.reportExtract || null
         });
+        setLatestWearable((previous) => {
+          const measurements = innerSummary.realMeasurements || {};
+          const summaryWearable = normalizeWearableSnapshot({
+            heartRate: measurements.heartRate,
+            oxygenSaturation: measurements.oxygenLevel,
+            bloodPressure: measurements.bloodPressure,
+            steps: measurements.steps,
+            stressScore: measurements.stressScore,
+            sleepDuration: measurements.sleepDuration,
+            skinTemp: measurements.skinTemp,
+            aqi: measurements.aqi,
+            bloodSugar: measurements.bloodSugar,
+            caloriesBurned: measurements.caloriesBurned,
+            timestamp: riskData.lastUpdated,
+            freshness: riskData.realTimeStatus,
+          });
+
+          if (!previous) return summaryWearable;
+          return {
+            ...summaryWearable,
+            ...previous,
+            heartRate: previous.heartRate ?? summaryWearable.heartRate,
+            oxygenSaturation: previous.oxygenSaturation ?? summaryWearable.oxygenSaturation,
+            bloodPressure: previous.bloodPressure ?? summaryWearable.bloodPressure,
+            steps: previous.steps ?? summaryWearable.steps,
+            stressScore: previous.stressScore ?? summaryWearable.stressScore,
+            sleepDuration: previous.sleepDuration ?? summaryWearable.sleepDuration,
+            skinTemp: previous.skinTemp ?? summaryWearable.skinTemp,
+            aqi: previous.aqi ?? summaryWearable.aqi,
+            bloodSugar: previous.bloodSugar ?? summaryWearable.bloodSugar,
+            caloriesBurned: previous.caloriesBurned ?? summaryWearable.caloriesBurned,
+            timestamp: previous.timestamp || summaryWearable.timestamp,
+            freshness: previous.timestamp ? previous.freshness : summaryWearable.freshness,
+          };
+        });
+        if (riskData.lastUpdated) {
+          setWearableLastUpdate(new Date(riskData.lastUpdated));
+        }
 
         if (!isAI) {
           const res2 = await api.get(`/doctor/patients/${patientId}/timeline`);
@@ -136,11 +174,27 @@ export default function Patient() {
   };
 
   const fetchFuturePrediction = async () => {
+    const loadStoredPrediction = async () => {
+      try {
+        const historyRes = await api.get("/disease-prediction/prediction-history");
+        return normalizeFutureDiseaseRisk(
+          historyRes.data?.data?.latestHeartDiseasePrediction ||
+          historyRes.data?.data?.latestPrediction
+        );
+      } catch {
+        return null;
+      }
+    };
+
     try {
       setPredictionLoading(true);
       setPredictionMessage("");
       const res = await api.post("/disease-prediction/companion-future-predict", { patientId });
-      const normalizedRisk = normalizeFutureDiseaseRisk(res.data?.data?.analysis);
+      const liveRisk = normalizeFutureDiseaseRisk(res.data?.data?.analysis);
+      const normalizedRisk =
+        liveRisk?.probabilityPercent != null
+          ? liveRisk
+          : (await loadStoredPrediction()) || liveRisk;
       setFutureDiseaseRisk(normalizedRisk);
       setApprovedPrescription(res.data?.data?.analysis?.approvedPrescription || null);
       if (normalizedRisk?.probabilityPercent != null) {
@@ -157,7 +211,9 @@ export default function Patient() {
       }
     } catch (err) {
       const payload = err.response?.data?.data || null;
-      setFutureDiseaseRisk(normalizeFutureDiseaseRisk(payload?.analysis));
+      const blockedRisk = normalizeFutureDiseaseRisk(payload?.analysis);
+      const storedRisk = await loadStoredPrediction();
+      setFutureDiseaseRisk(storedRisk || blockedRisk);
       setApprovedPrescription(payload?.analysis?.approvedPrescription || null);
       setPredictionMessage(
         err.response?.data?.message || "Prediction will appear after fresh watch and report data are available."
@@ -211,11 +267,15 @@ export default function Patient() {
       reconnectionAttempts: 5
     });
 
-    socket.on("connect", () => setWearableConnected(true));
+    socket.on("connect", () => {
+      setWearableConnected(true);
+      socket.emit("subscribe:patient", String(patientId));
+    });
     socket.on("disconnect", () => setWearableConnected(false));
 
     socket.on("wearable_update", (update) => {
       if (!update?.patientId) return;
+      if (String(update.patientId) !== String(patientId)) return;
 
       const d = normalizeWearableSnapshot({
         ...update.data,
@@ -272,7 +332,16 @@ export default function Patient() {
       setLiveDisclaimer(update.medicalDisclaimer || "");
     });
 
+    const wearablePoll = setInterval(() => {
+      fetchLatest();
+      fetchHistory();
+    }, 5000);
+
     return () => {
+      clearInterval(wearablePoll);
+      if (socket?.connected) {
+        socket.emit("unsubscribe:patient", String(patientId));
+      }
       if (socket) socket.disconnect();
     };
   }, [patientId]);
@@ -519,10 +588,10 @@ export default function Patient() {
           </div>
           <div className="text-right">
             <div className={`inline-flex px-3 py-1 rounded-full border text-xs font-black ${getRiskTone(futureDiseaseRisk?.riskLevel)}`}>
-              {futureDiseaseRisk?.riskLevel || "WAITING"}
+              {futureDiseaseRisk?.riskLevel || "UNAVAILABLE"}
             </div>
             <div className="text-[11px] text-slate-400 mt-2">
-              Confidence {futureDiseaseRisk?.confidence != null ? `${futureDiseaseRisk.confidence}%` : "—"}
+              Confidence {futureDiseaseRisk?.confidence != null ? `${futureDiseaseRisk.confidence}%` : "Unavailable"}
             </div>
           </div>
         </div>

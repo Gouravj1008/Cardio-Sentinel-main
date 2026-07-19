@@ -59,6 +59,7 @@ ecg-classification/
 # Temporary files
 tmp/
 temp/
+catboost_info/
 *.tmp
 
 # Database files

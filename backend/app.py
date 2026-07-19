@@ -59,7 +59,7 @@ FEATURE_INPUT_ALIASES = {
     "trestbps": ["systolic", "systolic_bp", "sbp"],
     "chol": ["cholesterol", "total_cholesterol"],
     "fbs": ["bloodSugar", "glucose", "fasting_blood_sugar"],
-    "thalach": ["heartRate", "heart_rate", "pulse"],
+    "thalach": ["max_heart_rate", "maximum_heart_rate_achieved"],
 }
 
 ENGINEERED_FEATURES = {
@@ -75,35 +75,41 @@ ENGINEERED_FEATURES = {
 
 PREDICTION_PARAMETER_CARDS = [
     {
-        "id": "vitals",
-        "title": "Vital Measurements",
-        "description": "Core clinical measurements for heart disease prediction (UCI Heart Disease dataset).",
+        "id": "profile",
+        "title": "Profile And Health",
+        "description": "CDC BRFSS profile and general-health indicators.",
         "fields": [
-            {"name": "age", "label": "Age", "unit": "years", "required": True},
-            {"name": "sex", "label": "Sex", "unit": "1=Male, 0=Female", "required": True},
-            {"name": "trestbps", "label": "Resting Blood Pressure", "unit": "mmHg", "required": True},
-            {"name": "thalach", "label": "Maximum Heart Rate Achieved", "unit": "bpm", "required": True},
+            {"name": "BMI", "label": "BMI", "unit": "kg/m2", "required": True},
+            {"name": "Sex", "label": "Sex", "unit": "Female/Male", "required": True},
+            {"name": "AgeCategory", "label": "Age Category", "unit": "CDC category", "required": True},
+            {"name": "Race", "label": "Race", "unit": "category", "required": True},
+            {"name": "GenHealth", "label": "General Health", "unit": "category", "required": True},
+            {"name": "Diabetic", "label": "Diabetic Status", "unit": "category", "required": True},
         ],
     },
     {
-        "id": "labs",
-        "title": "Lab & Clinical Tests",
-        "description": "Blood work and clinical test results from medical reports.",
+        "id": "history",
+        "title": "Medical History",
+        "description": "Reported diagnoses and mobility indicators.",
         "fields": [
-            {"name": "chol", "label": "Serum Cholesterol", "unit": "mg/dL", "required": True},
-            {"name": "fbs", "label": "Fasting Blood Sugar > 120 mg/dL", "unit": "0=No, 1=Yes", "required": True},
-            {"name": "restecg", "label": "Resting ECG Results", "unit": "0=Normal, 1=ST-T Abnormality, 2=LVH", "required": True},
-            {"name": "oldpeak", "label": "ST Depression (Oldpeak)", "unit": "mm", "required": True},
+            {"name": "Stroke", "label": "Stroke History", "unit": "Yes/No", "required": True},
+            {"name": "DiffWalking", "label": "Difficulty Walking", "unit": "Yes/No", "required": True},
+            {"name": "Asthma", "label": "Asthma", "unit": "Yes/No", "required": True},
+            {"name": "KidneyDisease", "label": "Kidney Disease", "unit": "Yes/No", "required": True},
+            {"name": "SkinCancer", "label": "Skin Cancer", "unit": "Yes/No", "required": True},
         ],
     },
     {
-        "id": "clinical",
-        "title": "Clinical Assessment",
-        "description": "Clinical evaluation and exercise test findings.",
+        "id": "lifestyle",
+        "title": "Lifestyle And Wellbeing",
+        "description": "Recent health days, sleep, and lifestyle indicators.",
         "fields": [
-            {"name": "cp", "label": "Chest Pain Type", "unit": "0=TA, 1=ATA, 2=NAP, 3=ASY", "required": True},
-            {"name": "exang", "label": "Exercise Induced Angina", "unit": "0=No, 1=Yes", "required": True},
-            {"name": "slope", "label": "ST Slope", "unit": "0=Up, 1=Flat, 2=Down", "required": True},
+            {"name": "Smoking", "label": "Smoking", "unit": "Yes/No", "required": True},
+            {"name": "AlcoholDrinking", "label": "Heavy Alcohol Drinking", "unit": "Yes/No", "required": True},
+            {"name": "PhysicalActivity", "label": "Physical Activity", "unit": "Yes/No", "required": True},
+            {"name": "PhysicalHealth", "label": "Poor Physical Health", "unit": "days/30", "required": True},
+            {"name": "MentalHealth", "label": "Poor Mental Health", "unit": "days/30", "required": True},
+            {"name": "SleepTime", "label": "Sleep Time", "unit": "hours", "required": True},
         ],
     },
 ]
@@ -150,6 +156,22 @@ def load_model():
         )
 
     return joblib.load(MODEL_PATH)
+
+
+def model_data_basis(metadata: dict[str, Any]) -> str:
+    if metadata.get("synthetic_dataset"):
+        return "kaggle_synthetic_training_dataset"
+    if metadata.get("schema") == "cdc_brfss_2020_heart_indicators":
+        return "real_cdc_brfss_survey_only"
+    return "real_clinical_data_only"
+
+
+def disease_name(prediction: int, metadata: dict[str, Any]) -> str:
+    labels = metadata.get("prediction_labels", {})
+    return labels.get(
+        str(prediction),
+        "Heart Disease Reported" if prediction == 1 else "No Heart Disease Reported",
+    )
 
 
 def resolve_feature_value(input_data: dict[str, Any], feature: str) -> tuple[Any, bool]:
@@ -294,7 +316,7 @@ def prediction_parameters() -> dict[str, Any]:
     return {
         "feature_columns": metadata["feature_columns"],
         "target_column": metadata["target_column"],
-        "data_basis": "real_input_only",
+        "data_basis": model_data_basis(metadata),
         "cards": PREDICTION_PARAMETER_CARDS,
     }
 
@@ -319,9 +341,11 @@ def predict(request: PredictionRequest) -> dict[str, Any]:
         "real_measurements_used": real_measurements,
         "missing_real_measurements": missing_fields,
         "prediction": prediction,
+        "disease_name": disease_name(prediction, metadata),
+        "diseaseName": disease_name(prediction, metadata),
         "probability": round(probability, 4),
         "risk_level": risk_label(probability),
-        "data_basis": "real_input_only",
+        "data_basis": model_data_basis(metadata),
     }
 
 
@@ -342,9 +366,11 @@ def predict_live(request: LivePredictionRequest) -> dict[str, Any]:
         "real_measurements_used": real_measurements,
         "missing_real_measurements": missing_fields,
         "prediction": prediction,
+        "disease_name": disease_name(prediction, metadata),
+        "diseaseName": disease_name(prediction, metadata),
         "probability": round(probability, 4),
         "risk_level": risk_label(probability),
-        "data_basis": "real_input_only",
+        "data_basis": model_data_basis(metadata),
         "note": (
             "This prediction is based only on measured or extracted real patient data "
             "that matches the trained model schema."

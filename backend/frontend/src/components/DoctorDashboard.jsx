@@ -166,6 +166,9 @@ const DoctorDashboard = () => {
                     {patient.prediction?.riskLevel || 'Unknown'}
                   </p>
                   <p className="patient-confidence">
+                    {patient.prediction?.diseaseName || 'Prediction Unavailable'}
+                  </p>
+                  <p className="patient-confidence">
                     Confidence: {patient.prediction?.confidence?.toFixed(0)}%
                   </p>
                 </div>
@@ -342,6 +345,12 @@ function DetailTabsContent({ patientDetails }) {
           <div className="overview-content">
             <h3>Current Assessment Summary</h3>
             <div className="assessment-grid">
+              <div className="assessment-card">
+                <p className="label">Predicted Condition</p>
+                <p className="value">
+                  {patientDetails.predictions?.[0]?.diseaseName || 'Prediction Unavailable'}
+                </p>
+              </div>
               <div className="assessment-card">
                 <p className="label">Risk Score</p>
                 <p className="value">

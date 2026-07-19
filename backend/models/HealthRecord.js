@@ -54,6 +54,40 @@ const healthRecordSchema = new mongoose.Schema({
     activityLevel: { type: String, enum: ['sedentary', 'light', 'moderate', 'very'], default: 'light' }
   },
   symptoms: [String],
+  clinicalHeartAssessment: {
+    age: Number,
+    sex: Number,
+    cp: Number,
+    trestbps: Number,
+    chol: Number,
+    fbs: Number,
+    restecg: Number,
+    thalach: Number,
+    exang: Number,
+    oldpeak: Number,
+    slope: Number,
+    ca: Number,
+    thal: Number
+  },
+  heartDiseaseSurveyAssessment: {
+    BMI: Number,
+    Smoking: String,
+    AlcoholDrinking: String,
+    Stroke: String,
+    PhysicalHealth: Number,
+    MentalHealth: Number,
+    DiffWalking: String,
+    Sex: String,
+    AgeCategory: String,
+    Race: String,
+    Diabetic: String,
+    PhysicalActivity: String,
+    GenHealth: String,
+    SleepTime: Number,
+    Asthma: String,
+    KidneyDisease: String,
+    SkinCancer: String
+  },
   diagnosis: String,
   medications: [{
     name: String,
@@ -104,7 +138,9 @@ const healthRecordSchema = new mongoose.Schema({
     hybridPrediction: {
       probability: Number,
       prediction: String,
+      diseaseName: String,
       riskLevel: String,
+      confidence: Number,
       source: String,
       modelAccuracy: Number
     },

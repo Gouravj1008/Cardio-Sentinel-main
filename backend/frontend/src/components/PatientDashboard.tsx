@@ -28,6 +28,14 @@ interface DoctorLiveNote {
   createdAt: string;
 }
 
+interface HeartDiseasePrediction {
+  diseaseName?: string;
+  probability?: number;
+  riskLevel?: string;
+  confidence?: number;
+  timestamp?: string;
+}
+
 interface WebRTCData {
   patientId?: string;
   doctorId?: string;
@@ -58,6 +66,7 @@ const PatientDashboard: React.FC = () => {
   const [activeDoctorId, setActiveDoctorId] = useState('');
   const [digitalTwinRisk, setDigitalTwinRisk] = useState<number | null>(null);
   const [digitalTwinPatientId, setDigitalTwinPatientId] = useState('');
+  const [heartDiseasePrediction, setHeartDiseasePrediction] = useState<HeartDiseasePrediction | null>(null);
 
   // WebRTC Audio Call State
   const [socketInstance, setSocketInstance] = useState<Socket | null>(null);
@@ -93,9 +102,10 @@ const PatientDashboard: React.FC = () => {
       if (!token) return;
 
       const headers = { Authorization: `Bearer ${token}` };
-      const [screeningRes, notesRes] = await Promise.all([
+      const [screeningRes, notesRes, predictionRes] = await Promise.all([
         axios.get('/api/voice/screenings?limit=10', { headers }),
         axios.get('/api/voice/patient/live-notes?limit=10', { headers }),
+        axios.get('/api/disease-prediction/prediction-history', { headers }),
       ]);
 
       const screenings = Array.isArray(screeningRes.data?.data) ? screeningRes.data.data : [];
@@ -107,6 +117,9 @@ const PatientDashboard: React.FC = () => {
       if (notes[0]?.doctorId) {
         setActiveDoctorId(String(notes[0].doctorId));
       }
+      setHeartDiseasePrediction(
+        predictionRes.data?.data?.latestHeartDiseasePrediction || null
+      );
 
       try {
         const vitalsRes = await axios.get('/api/health/latest-vitals', { headers });
@@ -455,6 +468,20 @@ const PatientDashboard: React.FC = () => {
           <div>
             <p className="stat-label">Digital Twin Risk</p>
             <p className="stat-value">{digitalTwinRisk != null ? `${Number(digitalTwinRisk).toFixed(1)}%` : 'N/A'}</p>
+          </div>
+        </div>
+        <div className="stat-card">
+          <Activity size={24} style={{ color: '#fb7185' }} />
+          <div>
+            <p className="stat-label">Heart Disease Prediction</p>
+            <p className="stat-value">
+              {heartDiseasePrediction?.diseaseName || 'Prediction Unavailable'}
+            </p>
+            {heartDiseasePrediction?.probability != null ? (
+              <p className="stat-label">
+                {(Number(heartDiseasePrediction.probability) * 100).toFixed(1)}% probability
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

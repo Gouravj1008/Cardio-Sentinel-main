@@ -5,6 +5,22 @@
 
 const CardiacDigitalTwin = require('../services/digitalTwinService');
 const asyncHandler = require('express-async-handler');
+const { consumeAnalysisTokens, getSubscriptionStatus } = require('../services/digitalTwinSubscriptionService');
+
+const SUPPORTED_DRUG_TYPES = new Set([
+  'beta_blocker',
+  'ace_inhibitor',
+  'calcium_channel_blocker',
+  'digoxin'
+]);
+
+function sendDigitalTwinError(res, error, fallbackMessage) {
+  return res.status(error.statusCode || 400).json({
+    success: false,
+    message: error.message || fallbackMessage,
+    subscription: error.subscription || undefined
+  });
+}
 
 /**
  * Initialize patient's digital twin
@@ -28,6 +44,12 @@ exports.initializeDigitalTwin = asyncHandler(async (req, res) => {
         digitalTwinId: digitalTwin.patientId,
         modelFidelity,
         baselineMetrics: result.baselineMetrics,
+        dataQuality: result.dataQuality,
+        validation: {
+          status: 'not_clinically_validated',
+          accuracy: null,
+          description: 'Heuristic patient-specific simulation. No prospective clinical validation has been completed.'
+        },
         timestamp: new Date(),
       },
     });
@@ -54,7 +76,10 @@ exports.initializeDigitalTwin = asyncHandler(async (req, res) => {
 exports.simulateMedicationEffect = asyncHandler(async (req, res) => {
   try {
     const { patientId } = req.params;
-    const medicationData = req.body;
+    const medicationData = {
+      ...req.body,
+      drugType: String(req.body.drugType || '').replace(/s$/, '')
+    };
 
     // Validate input
     if (!medicationData.drugType || !medicationData.dosage || !medicationData.duration) {
@@ -63,12 +88,19 @@ exports.simulateMedicationEffect = asyncHandler(async (req, res) => {
         message: 'Missing required fields: drugType, dosage, duration',
       });
     }
+    if (!SUPPORTED_DRUG_TYPES.has(medicationData.drugType)) {
+      return res.status(400).json({
+        success: false,
+        message: `Unsupported medication class. Supported values: ${Array.from(SUPPORTED_DRUG_TYPES).join(', ')}`
+      });
+    }
 
     const digitalTwin = new CardiacDigitalTwin(patientId);
     await digitalTwin.initialize();
 
     // Run medication simulation
     const simulationResults = await digitalTwin.simulateMedicationEffect(medicationData);
+    const tokenReceipt = await consumeAnalysisTokens(req.user.id, 'medicationSimulation');
 
     res.status(200).json({
       success: true,
@@ -90,14 +122,17 @@ exports.simulateMedicationEffect = asyncHandler(async (req, res) => {
           riskProfile: simulationResults.riskProfile,
           recommendation: simulationResults.recommendation,
         },
+        dataQuality: digitalTwin.dataQuality,
+        validation: {
+          status: 'not_clinically_validated',
+          accuracy: null
+        },
+        tokenReceipt,
         timestamp: new Date(),
       },
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: `Simulation failed: ${error.message}`,
-    });
+    sendDigitalTwinError(res, error, 'Simulation failed');
   }
 });
 
@@ -114,6 +149,7 @@ exports.predictDecompensation = asyncHandler(async (req, res) => {
 
     // Run predictions
     const predictions = await digitalTwin.predictDecompensation();
+    const tokenReceipt = await consumeAnalysisTokens(req.user.id, 'forecast');
 
     res.status(200).json({
       success: true,
@@ -155,14 +191,18 @@ exports.predictDecompensation = asyncHandler(async (req, res) => {
         },
         riskTrajectory: predictions.trajectory,
         recommendations: predictions.recommendations,
+        dataQuality: digitalTwin.dataQuality,
+        validation: {
+          status: 'not_clinically_validated',
+          accuracy: null,
+          confidenceMeaning: 'Input coverage score, not diagnostic accuracy'
+        },
+        tokenReceipt,
         timestamp: new Date(),
       },
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: `Prediction failed: ${error.message}`,
-    });
+    sendDigitalTwinError(res, error, 'Prediction failed');
   }
 });
 
@@ -200,7 +240,11 @@ exports.compareScenarios = asyncHandler(async (req, res) => {
       let bestOutcome = null;
       let bestSuccess = 0;
 
-      for (const medication of scenario.medications || []) {
+      for (const medicationEntry of scenario.medications || []) {
+        const medication = typeof medicationEntry === 'string'
+          ? parseMedicationScenario(medicationEntry)
+          : medicationEntry;
+        if (!medication?.drugType || !SUPPORTED_DRUG_TYPES.has(medication.drugType)) continue;
         const result = await digitalTwin.simulateMedicationEffect({
           ...medication,
           duration: 72,
@@ -231,6 +275,7 @@ exports.compareScenarios = asyncHandler(async (req, res) => {
     const rankedScenarios = scenarioResults.sort((a, b) => 
       b.qualityOfLifeScore - a.qualityOfLifeScore
     );
+    const tokenReceipt = await consumeAnalysisTokens(req.user.id, 'scenarioComparison');
 
     res.status(200).json({
       success: true,
@@ -238,15 +283,18 @@ exports.compareScenarios = asyncHandler(async (req, res) => {
       data: {
         patientId,
         scenarios: rankedScenarios,
-        recommendation: rankedScenarios[0].scenarioName,
+        recommendation: rankedScenarios[0]?.scenarioName || null,
+        dataQuality: digitalTwin.dataQuality,
+        validation: {
+          status: 'not_clinically_validated',
+          accuracy: null
+        },
+        tokenReceipt,
         timestamp: new Date(),
       },
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: `Scenario comparison failed: ${error.message}`,
-    });
+    sendDigitalTwinError(res, error, 'Scenario comparison failed');
   }
 });
 
@@ -263,6 +311,7 @@ exports.getDigitalTwinStatus = asyncHandler(async (req, res) => {
 
     const metrics = digitalTwin.physiologicalModel.getMetrics();
     const predictions = await digitalTwin.predictDecompensation();
+    const subscription = await getSubscriptionStatus(req.user.id);
 
     res.status(200).json({
       success: true,
@@ -278,8 +327,16 @@ exports.getDigitalTwinStatus = asyncHandler(async (req, res) => {
           miRisk: predictions.predictions.myocardialInfarction.baselineRisk,
           scdRisk: predictions.predictions.suddenCardiacDeath.baselineRisk,
         },
+        recommendations: predictions.recommendations,
         lastUpdated: digitalTwin.lastUpdateTime,
         nextPredictionDue: new Date(digitalTwin.lastUpdateTime.getTime() + 24 * 60 * 60 * 1000),
+        dataQuality: digitalTwin.dataQuality,
+        validation: {
+          status: 'not_clinically_validated',
+          accuracy: null,
+          modelType: 'heuristic physiological simulation'
+        },
+        subscription,
       },
     });
   } catch (error) {
@@ -304,6 +361,7 @@ exports.generateReport = asyncHandler(async (req, res) => {
 
     const predictions = await digitalTwin.predictDecompensation();
     const metrics = digitalTwin.physiologicalModel.getMetrics();
+    const tokenReceipt = await consumeAnalysisTokens(req.user.id, 'report');
 
     const report = {
       title: 'Cardiac Digital Twin Analysis Report',
@@ -312,6 +370,12 @@ exports.generateReport = asyncHandler(async (req, res) => {
       metrics,
       predictions,
       recommendations: predictions.recommendations,
+      dataQuality: digitalTwin.dataQuality,
+      validation: {
+        status: 'not_clinically_validated',
+        accuracy: null
+      },
+      tokenReceipt,
       disclaimer: 'This report is for clinical decision support only. All clinical decisions should be made by qualified physicians.',
     };
 
@@ -339,10 +403,7 @@ exports.generateReport = asyncHandler(async (req, res) => {
       });
     }
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: `Report generation failed: ${error.message}`,
-    });
+    sendDigitalTwinError(res, error, 'Report generation failed');
   }
 });
 
@@ -375,6 +436,17 @@ const calculateQOLScore = (predictions) => {
   // Quality of life inversely related to overall risk
   const overallRisk = predictions.overallRiskScore;
   return (100 - overallRisk * 5).toFixed(0);
+};
+
+const parseMedicationScenario = (text) => {
+  const normalized = String(text || '').toLowerCase();
+  const dosage = Number(normalized.match(/(\d+(?:\.\d+)?)\s*mg/)?.[1] || 0);
+  let drugType = null;
+  if (/metoprolol|atenolol|carvedilol/.test(normalized)) drugType = 'beta_blocker';
+  if (/lisinopril|enalapril|ramipril/.test(normalized)) drugType = 'ace_inhibitor';
+  if (/amlodipine|diltiazem|verapamil/.test(normalized)) drugType = 'calcium_channel_blocker';
+  if (/digoxin/.test(normalized)) drugType = 'digoxin';
+  return drugType ? { drugType, dosage: dosage || 1 } : null;
 };
 
 module.exports = {

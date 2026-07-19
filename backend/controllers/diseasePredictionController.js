@@ -4,8 +4,10 @@
 const HealthRecord = require('../models/HealthRecord');
 const Report = require('../models/Report');
 const User = require('../models/User');
+const DoctorPatient = require('../models/DoctorPatient');
 const diseasePredictionService = require('../services/diseasePredictionService');
 const mlService = require('../services/mlService');
+const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 
@@ -65,18 +67,60 @@ function readModelMetadata() {
   }
 }
 
+function normalizeStoredHeartPrediction(raw, timestamp = null) {
+  if (!raw) return null;
+
+  const metadata = readModelMetadata() || {};
+  const labels = metadata.prediction_labels || {};
+  const probabilityRaw = Number(raw.probability);
+  const probability = Number.isFinite(probabilityRaw)
+    ? (probabilityRaw > 1 ? probabilityRaw / 100 : probabilityRaw)
+    : null;
+  const probabilityPercent = probability == null ? null : Math.round(probability * 100);
+  const prediction = String(raw.prediction);
+  const diseaseName = raw.diseaseName
+    || labels[prediction]
+    || (prediction === '1'
+      ? 'Heart Disease Reported'
+      : prediction === '0'
+        ? 'No Heart Disease Reported'
+        : probabilityPercent != null
+          ? 'Heart Disease Risk'
+          : 'Prediction Unavailable');
+  const riskLevel = raw.riskLevel
+    || (probabilityPercent == null
+      ? 'UNAVAILABLE'
+      : probabilityPercent >= 80
+        ? 'CRITICAL'
+        : probabilityPercent >= 60
+          ? 'HIGH'
+          : probabilityPercent >= 40
+            ? 'MODERATE'
+            : 'LOW');
+  const confidenceRaw = Number(raw.confidence);
+  const confidence = Number.isFinite(confidenceRaw)
+    ? Math.round(confidenceRaw)
+    : probabilityPercent == null
+      ? null
+      : Math.round(Math.abs(probabilityPercent - 50) * 2);
+
+  return {
+    ...raw,
+    diseaseName,
+    probability,
+    probabilityPercent,
+    riskLevel: String(riskLevel).toUpperCase(),
+    confidence,
+    timestamp
+  };
+}
+
 async function fetchJson(url) {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json'
-    }
+  const response = await axios.get(url, {
+    timeout: 10000,
+    headers: { Accept: 'application/json' }
   });
-
-  if (!response.ok) {
-    throw new Error(`Upstream request failed with status ${response.status}`);
-  }
-
-  return response.json();
+  return response.data;
 }
 
 async function resolveEnvironmentalContext(locationQuery) {
@@ -85,9 +129,18 @@ async function resolveEnvironmentalContext(locationQuery) {
     throw new Error('Location is required');
   }
 
-  const geocodeUrl = `${OPEN_METEO_GEOCODING_URL}?name=${encodeURIComponent(cleanedLocation)}&count=1&language=en&format=json`;
-  const geocode = await fetchJson(geocodeUrl);
-  const match = Array.isArray(geocode?.results) ? geocode.results[0] : null;
+  const locationCandidates = Array.from(new Set([
+    cleanedLocation,
+    cleanedLocation.split(',')[0]?.trim()
+  ].filter((value) => value && value.length >= 2)));
+
+  let match = null;
+  for (const candidate of locationCandidates) {
+    const geocodeUrl = `${OPEN_METEO_GEOCODING_URL}?name=${encodeURIComponent(candidate)}&count=5&language=en&format=json`;
+    const geocode = await fetchJson(geocodeUrl);
+    match = Array.isArray(geocode?.results) ? geocode.results[0] : null;
+    if (match) break;
+  }
 
   if (!match) {
     throw new Error('Location not found');
@@ -96,16 +149,25 @@ async function resolveEnvironmentalContext(locationQuery) {
   const latitude = match.latitude;
   const longitude = match.longitude;
 
-  const [airQuality, weather] = await Promise.all([
+  const [airQualityResult, weatherResult] = await Promise.allSettled([
     fetchJson(
-      `${OPEN_METEO_AIR_QUALITY_URL}?latitude=${latitude}&longitude=${longitude}&current=us_aqi`
+      `${OPEN_METEO_AIR_QUALITY_URL}?latitude=${latitude}&longitude=${longitude}&current=us_aqi,pm2_5,pm10&timezone=auto`
     ),
     fetchJson(
-      `${OPEN_METEO_FORECAST_URL}?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m`
+      `${OPEN_METEO_FORECAST_URL}?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m&timezone=auto`
     )
   ]);
 
+  if (airQualityResult.status !== 'fulfilled') {
+    throw new Error('Air-quality provider did not return data for this location');
+  }
+
+  const airQuality = airQualityResult.value;
+  const weather = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
   const aqi = airQuality?.current?.us_aqi ?? null;
+  if (!Number.isFinite(Number(aqi))) {
+    throw new Error('AQI is currently unavailable for this location');
+  }
   const ambientTemp = weather?.current?.temperature_2m ?? null;
   const humidity = weather?.current?.relative_humidity_2m ?? null;
 
@@ -118,6 +180,8 @@ async function resolveEnvironmentalContext(locationQuery) {
     },
     environmentalData: {
       aqi,
+      pm25: airQuality?.current?.pm2_5 ?? null,
+      pm10: airQuality?.current?.pm10 ?? null,
       ambientTemp,
       humidity
     },
@@ -335,23 +399,52 @@ exports.getPredictionHistory = async (req, res) => {
     const patientId = req.user.id;
 
     const records = await HealthRecord.find({ patient: patientId })
-      .select('recordDate analysis vitals wearable')
+      .select('recordDate aiAnalysis vitals wearable createdAt')
       .sort({ recordDate: -1 })
       .limit(50)
       .lean();
 
-    const user = await User.findById(patientId).select('healthProfile').lean();
+    const [user, latestModelReport, latestModelRecord] = await Promise.all([
+      User.findById(patientId).select('healthProfile').lean(),
+      Report.findOne({ patient: patientId })
+        .select('analysis.hybridPrediction uploadedAt')
+        .sort({ uploadedAt: -1 })
+        .lean(),
+      HealthRecord.findOne({
+        patient: patientId,
+        'aiAnalysis.hybridPrediction': { $exists: true }
+      })
+        .select('aiAnalysis.hybridPrediction createdAt recordDate')
+        .sort({ createdAt: -1 })
+        .lean()
+    ]);
+
+    const reportPrediction = normalizeStoredHeartPrediction(
+      latestModelReport?.analysis?.hybridPrediction,
+      latestModelReport?.uploadedAt
+    );
+    const recordPrediction = normalizeStoredHeartPrediction(
+      latestModelRecord?.aiAnalysis?.hybridPrediction,
+      latestModelRecord?.createdAt || latestModelRecord?.recordDate
+    );
+    const latestHeartDiseasePrediction =
+      reportPrediction && recordPrediction
+        ? (new Date(reportPrediction.timestamp) >= new Date(recordPrediction.timestamp)
+          ? reportPrediction
+          : recordPrediction)
+        : reportPrediction || recordPrediction;
 
     res.status(200).json({
       success: true,
       data: {
         latestPrediction: user?.healthProfile?.latestPrediction,
+        latestHeartDiseasePrediction,
         history: records.map(r => ({
           recordId: r._id,
-          date: r.recordDate,
-          riskLevel: r.analysis?.riskLevel,
-          riskScore: r.analysis?.riskScore,
-          topThreats: r.analysis?.overallAssessment?.topThreats?.map(t => t.name)
+          date: r.recordDate || r.createdAt,
+          riskLevel: r.aiAnalysis?.riskLevel,
+          riskScore: r.aiAnalysis?.riskScore,
+          topThreats: r.aiAnalysis?.riskFactors
         }))
       }
     });
@@ -739,7 +832,13 @@ exports.getDoctorPatientView = async (req, res) => {
           timestamp: p.uploadedAt,
           riskLevel: p.analysis?.riskLevel,
           riskScore: p.analysis?.riskScore,
-          prediction: p.analysis?.hybridPrediction?.prediction
+          prediction: p.analysis?.hybridPrediction?.prediction,
+          diseaseName: p.analysis?.hybridPrediction?.diseaseName
+            || (String(p.analysis?.hybridPrediction?.prediction) === '1'
+              ? 'Heart Disease Detected'
+              : String(p.analysis?.hybridPrediction?.prediction) === '0'
+                ? 'No Heart Disease Detected'
+                : 'Prediction Unavailable')
         })),
         trends: visualizationService.generateTrendCharts(aggregatedData),
         visualization: reportVis,
@@ -835,22 +934,24 @@ async function callPythonPredictionService(aggregatedData) {
 
   return new Promise((resolve, reject) => {
     const pythonScript = path.join(__dirname, '..', 'services', 'advancedPredictionService.py');
-    const input = {
-      heartRate: aggregatedData.vitals?.heartRate || 70,
-      systolic: aggregatedData.vitals?.systolic || 120,
-      diastolic: aggregatedData.vitals?.diastolic || 80,
-      oxygenSaturation: aggregatedData.vitals?.oxygenSaturation || 98,
-      bmi: aggregatedData.clinical?.bmi || 24,
-      age: aggregatedData.clinical?.age || 50,
-      cholesterol: aggregatedData.clinical?.cholesterol || 200,
-      bloodSugar: aggregatedData.clinical?.bloodSugar || 100,
-      smoking: aggregatedData.clinical?.smoking || 0,
-      familyHistory: aggregatedData.clinical?.familyHistory || 0,
-      activityLevel: aggregatedData.lifestyle?.activeMinutes ? 2 : 1,
-      temperature: aggregatedData.environmental?.weather?.temperature || 37,
-      aqi: aggregatedData.environmental?.airQuality?.aqi || 50,
-      stressLevel: Math.round((aggregatedData.vitals?.stressLevel || 5) * 10) / 10,
-      sleepQuality: aggregatedData.vitals?.sleepQuality || 7
+    const clinical = aggregatedData.clinical || {};
+    const vitals = aggregatedData.vitals || {};
+    const uci = clinical.uciHeartFeatures || {};
+    const survey = clinical.heartDiseaseSurvey || {};
+    const input = Object.keys(survey).length > 0 ? survey : {
+      age: uci.age ?? clinical.age ?? vitals.age,
+      sex: uci.sex ?? clinical.sex,
+      cp: uci.cp ?? clinical.chestPainType,
+      trestbps: uci.trestbps ?? clinical.restingBloodPressure,
+      chol: uci.chol ?? clinical.cholesterol,
+      fbs: uci.fbs ?? clinical.fastingBloodSugarOver120,
+      restecg: uci.restecg ?? clinical.restingEcg,
+      thalach: uci.thalach ?? clinical.maxHeartRate,
+      exang: uci.exang ?? clinical.exerciseAngina,
+      oldpeak: uci.oldpeak ?? clinical.oldpeak,
+      slope: uci.slope ?? clinical.stSlope,
+      ca: uci.ca ?? clinical.majorVessels,
+      thal: uci.thal ?? clinical.thalassemia
     };
 
     const python = spawn('python', [pythonScript]);
@@ -870,20 +971,7 @@ async function callPythonPredictionService(aggregatedData) {
 
     python.on('close', (code) => {
       if (code !== 0) {
-        // Return mock prediction if Python service fails
-        console.warn('Python service failed, using fallback');
-        return resolve({
-          prediction: input.heartRate > 100 ? 1 : 0,
-          probability: input.heartRate > 100 ? 0.75 : 0.25,
-          riskLevel: input.heartRate > 100 ? 'HIGH' : 'LOW',
-          confidence: 65,
-          recommendation: 'Consult healthcare provider',
-          modelBreakdown: {
-            predictions: {},
-            probabilities: {},
-            consensusScore: 50
-          }
-        });
+        return reject(new Error(errorOutput || 'Clinical model service failed'));
       }
 
       try {
@@ -893,22 +981,10 @@ async function callPythonPredictionService(aggregatedData) {
           const prediction = JSON.parse(jsonMatch[0]);
           resolve(prediction);
         } else {
-          resolve({
-            prediction: 0,
-            probability: 0.5,
-            riskLevel: 'MODERATE',
-            confidence: 50,
-            recommendation: 'Insufficient data for prediction'
-          });
+          reject(new Error('Clinical model returned no JSON prediction'));
         }
       } catch (parseError) {
-        console.error('Error parsing Python output:', parseError);
-        resolve({
-          prediction: 0,
-          probability: 0.5,
-          riskLevel: 'MODERATE',
-          confidence: 50
-        });
+        reject(parseError);
       }
     });
   });
@@ -931,7 +1007,9 @@ exports.futureDiseasePrediction = async (req, res) => {
     const futureDiseasePredictionService = require('../services/futureDiseasePredictionService');
 
     // Run comprehensive prediction with all data sources
-    const prediction = await futureDiseasePredictionService.predictFutureDisease(patientId);
+    const prediction = await futureDiseasePredictionService.predictFutureDisease(patientId, {
+      environmentalData: req.body?.environmentalData || null
+    });
 
     if (!prediction?.success) {
       return res.status(422).json({
@@ -952,7 +1030,9 @@ exports.futureDiseasePrediction = async (req, res) => {
         hybridPrediction: {
           probability: prediction.analysis.overallProbability / 100,
           prediction: 'multi_source_ensemble',
+          diseaseName: prediction.analysis.diseaseName,
           riskLevel: prediction.analysis.overallRiskLevel,
+          confidence: prediction.accuracyMetrics.confidenceScore,
           source: 'futureDiseasePredictionService',
           modelAccuracy: prediction.accuracyMetrics.confidenceScore
         }
@@ -978,6 +1058,19 @@ exports.futureDiseasePrediction = async (req, res) => {
       },
       { new: true }
     );
+
+    if (req.app.io) {
+      const updatePayload = {
+        patientId: String(patientId),
+        timestamp: prediction.timestamp || new Date().toISOString(),
+        analysis: prediction.analysis,
+        accuracyMetrics: prediction.accuracyMetrics
+      };
+      const linkedDoctors = await DoctorPatient.find({ patient: patientId }).select('doctor').lean();
+      linkedDoctors.forEach((link) => {
+        req.app.io.to(`doctor-${String(link.doctor)}`).emit('patient_prediction_update', updatePayload);
+      });
+    }
 
     res.status(200).json({
       success: true,

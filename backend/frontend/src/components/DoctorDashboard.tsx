@@ -27,6 +27,22 @@ interface PatientWithScreening {
   email: string;
   riskLevel: string;
   confidence: number;
+  diseaseName?: string | null;
+  summary?: {
+    heartRate?: number | null;
+    oxygenLevel?: number | null;
+    bloodPressure?: { systolic?: number; diastolic?: number } | null;
+    steps?: number | null;
+    stressScore?: number | null;
+    aqi?: number | null;
+    temperature?: number | null;
+  };
+  realTimeStatus?: {
+    isLive?: boolean;
+    status?: string;
+    ageMinutes?: number | null;
+  };
+  updatedAt?: string | null;
   latestVoiceScreening?: {
     _id: string;
     language: string;
@@ -166,36 +182,52 @@ const DoctorDashboard: React.FC = () => {
       }
 
       const headers = { Authorization: `Bearer ${token}` };
-      const [patientsRes, screeningsRes] = await Promise.all([
+      const [patientsRes, screeningsRes, healthPatientsRes] = await Promise.all([
         axios.get('/api/voice/doctor/patients', { headers }),
         axios.get('/api/voice/screenings/doctor-view?limit=30', { headers }),
+        axios.get('/api/doctor/patients', { headers }),
       ]);
 
       const doctorPatients = Array.isArray(patientsRes.data?.data) ? patientsRes.data.data : [];
-      let normalizedPatients: PatientWithScreening[] = doctorPatients.map((p: any) => ({
-        patientId: String(p.patientId || p.id || ''),
-        name: p.name || 'Unknown Patient',
-        email: p.email || '',
-        riskLevel: String(p.latestVoiceScreening?.riskAssessment?.category || 'LOW').toUpperCase(),
-        confidence: Number(p.latestVoiceScreening?.riskAssessment?.riskScore || 0),
-        latestVoiceScreening: p.latestVoiceScreening || null,
-      }));
+      const healthPatients = Array.isArray(healthPatientsRes.data?.data) ? healthPatientsRes.data.data : [];
+      const voiceById = new Map(
+        doctorPatients.map((patient: any) => [String(patient.patientId || patient.id || ''), patient])
+      );
+      const healthById = new Map(
+        healthPatients.map((patient: any) => [String(patient.patientId || patient.id || patient._id || ''), patient])
+      );
+      const patientIds = Array.from(new Set([...voiceById.keys(), ...healthById.keys()])).filter(Boolean);
 
-      if (normalizedPatients.length === 0) {
-        const doctorFallbackRes = await axios.get('/api/doctor/patients', { headers });
-        const fallbackPatients = Array.isArray(doctorFallbackRes.data?.data) ? doctorFallbackRes.data.data : [];
-        normalizedPatients = fallbackPatients.map((p: any) => ({
-          patientId: String(p.patientId || p.id || p._id || ''),
-          name: p.name || 'Unknown Patient',
-          email: p.email || '',
-          riskLevel: String(p.riskLevel || 'LOW').toUpperCase(),
-          confidence: Number(p.riskScore || 0),
-          latestVoiceScreening: null,
-        }));
-        setPatientSource('doctor');
-      } else {
-        setPatientSource('voice');
-      }
+      const normalizedPatients: PatientWithScreening[] = patientIds.map((patientId) => {
+        const voicePatient: any = voiceById.get(patientId);
+        const healthPatient: any = healthById.get(patientId);
+        const voiceRisk = voicePatient?.latestVoiceScreening?.riskAssessment;
+        const liveHealth = Boolean(healthPatient?.realTimeStatus?.isLive);
+
+        return {
+          patientId,
+          name: healthPatient?.name || voicePatient?.name || 'Unknown Patient',
+          email: healthPatient?.email || voicePatient?.email || '',
+          riskLevel: String(
+            liveHealth
+              ? healthPatient?.riskLevel
+              : voiceRisk?.category || healthPatient?.riskLevel || 'LOW'
+          ).toUpperCase(),
+          confidence: Number(
+            healthPatient?.confidence
+            ?? (liveHealth ? healthPatient?.riskScore : voiceRisk?.riskScore)
+            ?? healthPatient?.riskScore
+            ?? 0
+          ),
+          diseaseName: healthPatient?.diseaseName || null,
+          summary: healthPatient?.summary || {},
+          realTimeStatus: healthPatient?.realTimeStatus || {},
+          updatedAt: healthPatient?.updatedAt || null,
+          latestVoiceScreening: voicePatient?.latestVoiceScreening || null,
+        };
+      });
+
+      setPatientSource(doctorPatients.length > 0 ? 'voice' : 'doctor');
 
       setPatients(normalizedPatients);
       setVoiceScreenings(Array.isArray(screeningsRes.data?.data) ? screeningsRes.data.data : []);
@@ -214,6 +246,11 @@ const DoctorDashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const refreshTimer = window.setInterval(fetchDoctorData, 15000);
+    return () => window.clearInterval(refreshTimer);
+  }, []);
+
+  useEffect(() => {
     const rawUser = localStorage.getItem('user');
     const user = rawUser ? JSON.parse(rawUser) : null;
     const doctorId = user?._id || user?.id;
@@ -224,8 +261,75 @@ const DoctorDashboard: React.FC = () => {
     socket.on('connect', () => {
       setSocketConnected(true);
       socket.emit('subscribe:doctor', String(doctorId));
+      socket.emit('subscribe:dashboard', 'doctor');
     });
     socket.on('disconnect', () => setSocketConnected(false));
+
+    const applyWearableUpdate = (payload: any) => {
+      const patientId = String(payload?.patientId || '');
+      if (!patientId) return;
+      const data = payload?.data || payload || {};
+      const prediction = payload?.futureDiseaseRisk || {};
+
+      setPatients((current) => current.map((patient) => {
+        if (String(patient.patientId) !== patientId) return patient;
+        return {
+          ...patient,
+          riskLevel: String(
+            prediction.riskLevel || prediction.overallRiskLevel || patient.riskLevel || 'LOW'
+          ).toUpperCase(),
+          confidence: Number(
+            prediction.confidence ?? prediction.confidenceScore ?? patient.confidence ?? 0
+          ),
+          diseaseName: prediction.diseaseName || patient.diseaseName || null,
+          summary: {
+            ...patient.summary,
+            heartRate: data.heartRate ?? patient.summary?.heartRate ?? null,
+            oxygenLevel: data.oxygenLevel ?? data.oxygenSaturation ?? patient.summary?.oxygenLevel ?? null,
+            bloodPressure: data.bloodPressure ?? patient.summary?.bloodPressure ?? null,
+            steps: data.steps ?? patient.summary?.steps ?? null,
+            stressScore: data.stressScore ?? patient.summary?.stressScore ?? null,
+            aqi: data.aqi ?? patient.summary?.aqi ?? null,
+            temperature: data.skinTemp ?? data.temperature ?? patient.summary?.temperature ?? null,
+          },
+          realTimeStatus: {
+            ...(patient.realTimeStatus || {}),
+            ...(payload?.freshness || {}),
+            isLive: true,
+            status: 'live',
+            ageMinutes: 0,
+          },
+          updatedAt: payload?.timestamp || new Date().toISOString(),
+        };
+      }));
+    };
+
+    socket.on('wearable_update', applyWearableUpdate);
+    socket.on('global_wearable_update', applyWearableUpdate);
+    socket.on('telemetry_update', applyWearableUpdate);
+    socket.on('patient_prediction_update', (payload: any) => {
+      const patientId = String(payload?.patientId || '');
+      const analysis = payload?.analysis || {};
+      if (!patientId) return;
+
+      setPatients((current) => current.map((patient) => (
+        String(patient.patientId) === patientId
+          ? {
+              ...patient,
+              riskLevel: String(analysis.overallRiskLevel || patient.riskLevel || 'LOW').toUpperCase(),
+              confidence: Number(
+                analysis.confidence
+                ?? payload?.accuracyMetrics?.confidenceScore
+                ?? patient.confidence
+                ?? 0
+              ),
+              diseaseName: analysis.diseaseName || patient.diseaseName || null,
+              updatedAt: payload?.timestamp || new Date().toISOString(),
+            }
+          : patient
+      )));
+    });
+
     socket.on('voice:doctor-message-sent', (payload: DoctorLiveNote) => {
       setSentNotes((prev) => [payload, ...prev].slice(0, 20));
       if (String(payload.patientId) === String(selectedPatientId)) {
@@ -608,13 +712,17 @@ const DoctorDashboard: React.FC = () => {
                     </div>
                   </div>
                   <div className="patient-footer">
-                    <span className="risk-level">{patient.riskLevel}</span>
+                    <span className="risk-level">
+                      {patient.realTimeStatus?.isLive ? 'LIVE' : 'STALE'} · {patient.riskLevel}
+                    </span>
                     {patient.latestVoiceScreening ? (
                       <span className="screening-badge">
                         {patient.latestVoiceScreening.language.toUpperCase()} {new Date(patient.latestVoiceScreening.timestamp).toLocaleDateString()}
                       </span>
                     ) : (
-                      <span className="screening-badge">No screening yet</span>
+                      <span className="screening-badge">
+                        HR {patient.summary?.heartRate ?? '--'} · SpO2 {patient.summary?.oxygenLevel ?? '--'}%
+                      </span>
                     )}
                   </div>
                 </div>
@@ -625,6 +733,57 @@ const DoctorDashboard: React.FC = () => {
 
         <div className="patient-details-panel">
           <h2 className="text-gradient">{selectedPatient ? selectedPatient.name : 'Select a patient'}</h2>
+          <div className="details-card">
+            <h3>
+              <Radio size={16} />
+              Live Patient Vitals and Prediction
+            </h3>
+            <div className="screening-details">
+              <div className="detail-row">
+                <span>Data Status</span>
+                <strong style={{ color: selectedPatient?.realTimeStatus?.isLive ? '#34d399' : '#f59e0b' }}>
+                  {selectedPatient?.realTimeStatus?.isLive ? 'LIVE' : 'STALE / WAITING'}
+                </strong>
+              </div>
+              <div className="detail-row">
+                <span>Heart Rate</span>
+                <strong>{selectedPatient?.summary?.heartRate ?? '--'} bpm</strong>
+              </div>
+              <div className="detail-row">
+                <span>SpO2</span>
+                <strong>{selectedPatient?.summary?.oxygenLevel ?? '--'}%</strong>
+              </div>
+              <div className="detail-row">
+                <span>Blood Pressure</span>
+                <strong>
+                  {selectedPatient?.summary?.bloodPressure?.systolic ?? '--'}/
+                  {selectedPatient?.summary?.bloodPressure?.diastolic ?? '--'} mmHg
+                </strong>
+              </div>
+              <div className="detail-row">
+                <span>Stress / Steps</span>
+                <strong>
+                  {selectedPatient?.summary?.stressScore ?? '--'}% / {selectedPatient?.summary?.steps?.toLocaleString() ?? '--'}
+                </strong>
+              </div>
+              <div className="detail-row">
+                <span>Disease Prediction</span>
+                <strong>{selectedPatient?.diseaseName || 'Subtype not determined'}</strong>
+              </div>
+              <div className="detail-row">
+                <span>Risk / Confidence</span>
+                <strong style={{ color: getRiskColor(selectedPatient?.riskLevel) }}>
+                  {selectedPatient?.riskLevel || 'N/A'} / {Number(selectedPatient?.confidence || 0).toFixed(0)}%
+                </strong>
+              </div>
+              <div className="detail-row">
+                <span>Last Updated</span>
+                <strong>
+                  {selectedPatient?.updatedAt ? new Date(selectedPatient.updatedAt).toLocaleString() : 'Waiting for patient data'}
+                </strong>
+              </div>
+            </div>
+          </div>
           <div className="details-card">
             <h3>Realtime Voice Consultation</h3>
             <div className="screening-details">

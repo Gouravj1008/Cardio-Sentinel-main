@@ -72,6 +72,8 @@ UCI_BASE_FEATURES = [
     "exang",
     "oldpeak",
     "slope",
+    "ca",
+    "thal",
 ]
 UCI_ENGINEERED_FEATURES = [
     "age_oldpeak",
@@ -82,7 +84,17 @@ UCI_ENGINEERED_FEATURES = [
     "max_hr_deficit",
 ]
 UCI_REQUIRED_FEATURES = UCI_BASE_FEATURES + UCI_ENGINEERED_FEATURES
-UCI_CATEGORICAL_FEATURES = ["sex", "cp", "fbs", "restecg", "exang", "slope", "high_risk_flag"]
+UCI_CATEGORICAL_FEATURES = [
+    "sex",
+    "cp",
+    "fbs",
+    "restecg",
+    "exang",
+    "slope",
+    "ca",
+    "thal",
+    "high_risk_flag",
+]
 
 COLUMN_ALIASES = {
     "heartRate": ["heartrate", "heart_rate", "pulse", "pulse_rate"],
@@ -386,9 +398,13 @@ def score_candidate(
     predictions = estimator.predict(X_test)
     probabilities = estimator.predict_proba(X_test)[:, 1]
 
-    cv_accuracy = float(scores["test_acc"].mean())
-    cv_f1 = float(scores["test_f1"].mean())
-    cv_auc = float(scores["test_auc"].mean())
+    def finite_metric(value: float) -> float:
+        numeric = float(value)
+        return numeric if np.isfinite(numeric) else 0.0
+
+    cv_accuracy = finite_metric(scores["test_acc"].mean())
+    cv_f1 = finite_metric(scores["test_f1"].mean())
+    cv_auc = finite_metric(scores["test_auc"].mean())
     selection_score = (0.55 * cv_auc) + (0.25 * cv_f1) + (0.20 * cv_accuracy)
 
     return {
@@ -544,6 +560,10 @@ def main() -> None:
     best_metrics = model_scores[selected_model_name]
     metadata = {
         "dataset_path": str(dataset_path),
+        "kaggle_kernel": "farzadnekouei/heart-disease-prediction",
+        "kaggle_dataset": "arezaei81/heartcsv",
+        "strict_real_data_only": schema_name == "uci_heart_failure_prediction",
+        "synthetic_dataset": False,
         "model_path": str(MODEL_OUTPUT_PATH),
         "feature_columns": feature_columns,
         "categorical_features": categorical_features,
@@ -555,6 +575,10 @@ def main() -> None:
         "test_size": 0.2,
         "model_type": selected_model_name,
         "schema": schema_name,
+        "prediction_labels": {
+            "0": "No Heart Disease Detected",
+            "1": "Heart Disease Detected"
+        },
         "preprocessing": "one_hot_categorical_plus_median_imputation",
         "candidate_models": model_scores,
     }

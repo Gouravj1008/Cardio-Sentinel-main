@@ -3,32 +3,27 @@ import { Pill, AlertCircle, CheckCircle, Loader } from 'lucide-react';
 import api from '../../api/api';
 
 const MEDICATION_LIBRARY = {
-  beta_blockers: [
+  beta_blocker: [
     { name: 'Metoprolol', dosages: [25, 50, 100, 200], targetHR: '60-80' },
     { name: 'Atenolol', dosages: [25, 50, 100], targetHR: '60-80' },
     { name: 'Carvedilol', dosages: [3.125, 6.25, 12.5, 25], targetHR: '60-80' },
   ],
-  ace_inhibitors: [
+  ace_inhibitor: [
     { name: 'Lisinopril', dosages: [2.5, 5, 10, 20, 40], targetBP: '<130/80' },
     { name: 'Enalapril', dosages: [2.5, 5, 10, 20], targetBP: '<130/80' },
     { name: 'Ramipril', dosages: [1.25, 2.5, 5, 10], targetBP: '<130/80' },
   ],
-  statins: [
-    { name: 'Atorvastatin', dosages: [10, 20, 40, 80], targetLDL: '<70' },
-    { name: 'Simvastatin', dosages: [10, 20, 40], targetLDL: '<70' },
+  calcium_channel_blocker: [
+    { name: 'Amlodipine', dosages: [2.5, 5, 10], targetBP: '<130/80' },
+    { name: 'Diltiazem', dosages: [30, 60, 120], targetHR: '60-80' },
   ],
-  anticoagulants: [
-    { name: 'Warfarin', dosages: [2, 4, 5, 7.5, 10], targetINR: '2-3' },
-    { name: 'Apixaban', dosages: [2.5, 5], targetINR: 'N/A' },
-  ],
-  diuretics: [
-    { name: 'Furosemide', dosages: [20, 40, 80], targetBNP: '<100' },
-    { name: 'Spironolactone', dosages: [12.5, 25, 50], targetK: '4.5-5.0' },
+  digoxin: [
+    { name: 'Digoxin', dosages: [0.125, 0.25], targetHR: '60-80' },
   ],
 };
 
 export default function MedicationSimulator({ patientId, onSimulationComplete }) {
-  const [selectedClass, setSelectedClass] = useState('beta_blockers');
+  const [selectedClass, setSelectedClass] = useState('beta_blocker');
   const [selectedDrug, setSelectedDrug] = useState(MEDICATION_LIBRARY[selectedClass][0]);
   const [dosage, setDosage] = useState(MEDICATION_LIBRARY[selectedClass][0].dosages[0]);
   const [duration, setDuration] = useState(72);
@@ -65,7 +60,7 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
         frequency: 'once_daily', // Could make this configurable
       });
 
-      setResults(response.data);
+      setResults(response.data?.data || null);
     } catch (err) {
       setError(err.response?.data?.message || 'Simulation failed. Please try again.');
       console.error('Medication simulation error:', err);
@@ -93,11 +88,10 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
                 onChange={handleClassChange}
                 className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded text-white focus:outline-none focus:border-cyan-500"
               >
-                <option value="beta_blockers">Beta Blockers</option>
-                <option value="ace_inhibitors">ACE Inhibitors</option>
-                <option value="statins">Statins</option>
-                <option value="anticoagulants">Anticoagulants</option>
-                <option value="diuretics">Diuretics</option>
+                <option value="beta_blocker">Beta Blockers</option>
+                <option value="ace_inhibitor">ACE Inhibitors</option>
+                <option value="calcium_channel_blocker">Calcium Channel Blockers</option>
+                <option value="digoxin">Digoxin</option>
               </select>
             </div>
 
@@ -188,20 +182,20 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
               <div className="flex-1">
                 <h4 className="text-xl font-bold text-green-400 mb-2">Simulation Complete</h4>
                 <p className="text-sm text-green-300 mb-3">
-                  {results.trials} Monte Carlo trials analyzed for {selectedDrug.name} {dosage}mg over {duration}h
+                  Heuristic Monte Carlo analysis for {selectedDrug.name} {dosage}mg over {duration}h. Not a prescribing recommendation.
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="bg-slate-800/50 p-3 rounded">
                     <p className="text-xs text-slate-400">Success Rate</p>
-                    <p className="text-2xl font-bold text-green-400">{results.successRate?.toFixed(1)}%</p>
+                    <p className="text-2xl font-bold text-green-400">{results.simulationResults?.overallSuccess || 'N/A'}</p>
                   </div>
                   <div className="bg-slate-800/50 p-3 rounded">
                     <p className="text-xs text-slate-400">Adverse Events</p>
-                    <p className="text-2xl font-bold text-orange-400">{results.adverseEventRate?.toFixed(1)}%</p>
+                    <p className="text-2xl font-bold text-orange-400">{results.simulationResults?.riskProfile?.adverseEventProbability?.toFixed?.(1) ?? 'N/A'}%</p>
                   </div>
                   <div className="bg-slate-800/50 p-3 rounded">
                     <p className="text-xs text-slate-400">Confidence Level</p>
-                    <p className="text-2xl font-bold text-cyan-400">{results.confidence?.toFixed(1)}%</p>
+                    <p className="text-2xl font-bold text-cyan-400">{results.dataQuality?.completeness ?? 0}% coverage</p>
                   </div>
                 </div>
               </div>
@@ -212,7 +206,7 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
           <div className="glass-dark card-hover p-6 rounded-2xl">
             <h4 className="text-xl font-bold text-gradient ai-glow-text mb-6">Expected Outcomes</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {results.expectedOutcomes && Object.entries(results.expectedOutcomes).map(([metric, value], idx) => (
+              {results.simulationResults?.expectedOutcome && Object.entries(results.simulationResults.expectedOutcome).map(([metric, value], idx) => (
                 <div key={idx} className="p-4 bg-slate-900/60 rounded-xl border border-slate-700/50">
                   <p className="text-sm text-slate-400 mb-2 capitalize">{metric.replace(/_/g, ' ')}</p>
                   <p className="text-2xl font-bold text-shadow-glow">{typeof value === 'number' ? value.toFixed(1) : value}</p>
@@ -225,7 +219,7 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
           <div className="glass-dark card-hover p-6 rounded-2xl">
             <h4 className="text-xl font-bold text-gradient ai-glow-text mb-6">Risk Assessment</h4>
             <div className="space-y-3">
-              {results.riskAssessment && Object.entries(results.riskAssessment).map(([risk, level], idx) => {
+              {results.simulationResults?.riskProfile && Object.entries(results.simulationResults.riskProfile).map(([risk, level], idx) => {
                 const levelColor = level === 'LOW' ? 'text-green-400' :
                   level === 'MODERATE' ? 'text-yellow-400' :
                     'text-red-400';
@@ -247,7 +241,7 @@ export default function MedicationSimulator({ patientId, onSimulationComplete })
               Clinical Recommendation
             </h4>
             <p className="text-sm text-blue-200 leading-relaxed">
-              {results.clinicalRecommendation || 'Based on the simulation results, this medication appears to be appropriate for this patient. Monitor for the identified risks and adjust dosage if needed.'}
+              {results.simulationResults?.recommendation || 'No simulation recommendation available.'}
             </p>
           </div>
 

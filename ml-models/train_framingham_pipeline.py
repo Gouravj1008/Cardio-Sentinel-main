@@ -160,11 +160,11 @@ class ECGFeatureExtractor:
             Dictionary of extracted features
         """
         features = {}
-        
+
         # Basic signal characteristics
         features['ecg_amplitude_mean'] = np.mean(np.abs(ecg_signal))
         features['ecg_amplitude_std'] = np.std(ecg_signal)
-        
+
         # HR estimation from signal (simple peak detection)
         # In practice, use Pan-Tompkins or similar
         threshold = np.mean(ecg_signal) + np.std(ecg_signal)
